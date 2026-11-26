@@ -11,7 +11,22 @@ import { clearStorage } from './helpers/storage.js';
 // Integración de la APLICACIÓN completa: montaje de rutas, requireAuth real, 404, errores, CORS, estáticos y arranque.
 jest.mock('../db.js', () => ({ __esModule: true, default: { query: jest.fn(), getConnection: jest.fn() } }));
 
-beforeEach(() => { freshDb(db); clearStorage(); jest.spyOn(console, 'error').mockImplementation(() => {}); });
+beforeEach(() => {
+  freshDb(db);
+  clearStorage();
+  db.query.mockImplementation(async (sql) => {
+    if (/SELECT u\.estado AS usuario_estado/.test(sql)) return [[{ usuario_estado: 1, cuenta_estado: 1 }]];
+    if (/SELECT r\.nombre_rol/.test(sql)) return [[
+      { nombre_rol: 'APRENDIZ' },
+      { nombre_rol: 'INVITADO' },
+      { nombre_rol: 'CELADOR' },
+      { nombre_rol: 'JEFE' },
+      { nombre_rol: 'ADMINISTRADOR' },
+    ]];
+    throw new Error(`mock por defecto: ninguna regla coincide con -> ${String(sql).replace(/\s+/g, ' ').trim()}`);
+  });
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+});
 afterEach(() => console.error.mockRestore());
 
 const PREFIJOS = ['/api', '/api/web/v1'];
@@ -35,7 +50,12 @@ describe.each(PREFIJOS)('Autenticación global bajo %s', (p) => {
     expect((await request(app).get(`${p}/users/me`).set('Authorization', 'Basic abc')).status).toBe(401);
   });
   test('token válido llega al controlador con el id y roles del token', async () => {
-    mockSql(db.query, [[/^SELECT u\.\*/, [[{ id: 7 }]]], [/^SELECT r\.nombre_rol/, [[{ nombre_rol: 'APRENDIZ' }]]], [/^SELECT da\./, [[]]]]);
+    mockSql(db.query, [
+      [/SELECT u\.estado AS usuario_estado/, [[{ usuario_estado: 1, cuenta_estado: 1 }]]],
+      [/SELECT r\.nombre_rol/, [[{ nombre_rol: 'APRENDIZ' }]]],
+      [/^SELECT u\.\*/, [[{ id: 7 }]]],
+      [/^SELECT da\./, [[]]],
+    ]);
     const res = await request(app).get(`${p}/users/me`).set('Authorization', bearer(['APRENDIZ'], 7));
     expect(res.status).toBe(200);
     expect(db.query.mock.calls[0][1]).toEqual([7]);

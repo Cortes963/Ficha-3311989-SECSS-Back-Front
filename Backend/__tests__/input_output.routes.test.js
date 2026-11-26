@@ -328,7 +328,7 @@ describe('POST /input_output/invitado (alta de invitado + vehículo + entrada)',
     const res = await post({ ...vehiculo, ...persona });
     expect(res.status).toBe(201);
     expect(res.body.credenciales_temporales).toMatchObject({ correo: 'l@g.co' });
-    expect(res.body.credenciales_temporales.password).toMatch(/^[A-Za-z0-9_-]{12}$/);
+    expect(res.body.credenciales_temporales.password).toMatch(/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/);
     const cuenta = conn.query.mock.calls.find(([s]) => s.includes('INSERT INTO cuenta'))[1];
     expect(cuenta.slice(0, 3)).toEqual([60, 'l@g.co', 'HASH']);
     expect(Math.abs(new Date(cuenta[3]).getTime() - esperado.getTime())).toBeLessThan(2000); // ignora expira_en; vence en seis meses

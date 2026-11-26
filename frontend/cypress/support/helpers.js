@@ -26,34 +26,31 @@ export const imagenMimeFalso = (campo) => ({
   campo, nombre: 'falsa.jpg', tipo: 'image/png', contenido: bytes(B64.png),
 });
 
-export const unico = () => `${Date.now()}${Math.floor(Math.random() * 1000000).toString().padStart(6, '0')}`;
+export const unico = () => `${Date.now()}`.slice(-8) + Math.floor(Math.random() * 100).toString().padStart(2, '0');
+/** Celular colombiano de 10 dígitos distinto en cada llamada (n_celular es único en la BD). */
+export const celularUnico = () => `3${unico().slice(-9)}`;
 export const futuro = (minutos = 60 * 24) => new Date(Date.now() + minutos * 60 * 1000).toISOString();
 export const pasado = (minutos = 60) => new Date(Date.now() - minutos * 60 * 1000).toISOString();
 
 /** Campos válidos de POST /input_output/invitado. `undefined` en un campo = omitirlo. */
 export const invitadoBase = (cambios = {}) => {
   const n = unico();
-  const letra = () => String.fromCharCode(65 + Math.floor(Math.random() * 26));
   return {
     tipo_documento: 'CC', numero_documento: n, primer_nombre: 'Invitado', segundo_nombre: '',
-    primer_apellido: 'Prueba', segundo_apellido: '', n_celular: `3${n.slice(-9)}`,
+    primer_apellido: 'Prueba', segundo_apellido: '', n_celular: celularUnico(),
     correo: `invitado.${n}@prueba.test`, tipo_vehiculo: 'MOTO', marca: 'Yamaha', color: 'Negro',
-    placa: `${letra()}${letra()}${letra()}${n.slice(-2)}${letra()}`, cilindraje: 125, modelo: 2024,
-    numero_marco: `CYP${n}`, clase_bicicleta: 'Montaña',
     expira_en: futuro(), ...cambios,
   };
 };
 
 export const esperarError = (res, status, mensaje) => {
-  if (res.status !== status) throw new Error(`código HTTP: esperado ${status}, recibido ${res.status}.`);
-  if (res.body?.ok !== false) throw new Error(`esperaba ok=false; respuesta: ${JSON.stringify(res.body)}`);
-  if (mensaje && !String(res.body?.mensaje || '').includes(mensaje)) {
-    throw new Error(`mensaje esperado "${mensaje}"; recibido "${res.body?.mensaje || ''}".`);
-  }
+  expect(res.status, 'código HTTP').to.eq(status);
+  expect(res.body.ok, 'ok').to.eq(false);
+  if (mensaje) expect(res.body.mensaje, 'mensaje').to.include(mensaje);
 };
 export const esperarOk = (res, status = 200) => {
-  if (res.status !== status) throw new Error(`código HTTP: esperado ${status}, recibido ${res.status}; ${res.body?.mensaje || ''}.`);
-  if (res.body?.ok !== true) throw new Error(`esperaba ok=true; respuesta: ${JSON.stringify(res.body)}`);
+  expect(res.status, `código HTTP (API: ${res.body?.mensaje ?? 'sin mensaje'})`).to.eq(status);
+  expect(res.body.ok, 'ok').to.eq(true);
 };
 
 //  Preparación de estado (usa la API como precondición) 
@@ -133,9 +130,7 @@ export const datosAprendiz = (centro, cambios = {}) => {
   const n = unico();
   return {
     tipo_documento: 'CC', numero_documento: n, primer_nombre: 'Aprendiz', segundo_nombre: '',
-    // El teléfono también debe ser único: el helper se usa varias veces y los
-    // registros anteriores permanecen en la BD entre ejecuciones de Cypress.
-    primer_apellido: 'Prueba', segundo_apellido: '', n_celular: `3${n.slice(-9)}`,
+    primer_apellido: 'Prueba', segundo_apellido: '', n_celular: celularUnico(),
     correo: `aprendiz.${n}@prueba.test`, password: 'Prueba12345!', nombre_rol: 'APRENDIZ',
     'detalle_aprendiz[id_centro]': centro, 'detalle_aprendiz[ficha]': `F${n}`,
     'detalle_aprendiz[direccion]': 'Calle 1 # 2-3', 'detalle_aprendiz[fecha_vinculacion]': '2026-01-15', ...cambios,
@@ -145,30 +140,23 @@ export const IMAGENES_APRENDIZ = ['imagen_url_aprendiz', 'imagen_url_identificac
 export const imagenesAprendiz = () => IMAGENES_APRENDIZ.map((c) => imagen(c, 'png'));
 
 /** Registra un aprendiz desechable por la API pública y lo deja disponible como rol `clave`. */
-export const crearAprendiz = (clave, cambios = {}) => {
-  const intentar = (intento = 1) => idCentro().then((centro) => {
+export const crearAprendiz = (clave, cambios = {}) =>
+  idCentro().then((centro) => {
     const datos = datosAprendiz(centro, cambios);
     return cy.apiMultipart(null, '/auth/storeAuthRegister', datos, imagenesAprendiz()).then((r) => {
-      // Un 409 en el alta suele ser una colisión de una clave única en la BD.
-      // Reintenta con documento, correo, teléfono y ficha nuevos; otros errores
-      // se reportan de inmediato para no ocultar defectos de negocio.
-      if (r.status === 409 && intento < 4) return intentar(intento + 1);
-      expect(r.status, `registro de ${clave}: HTTP ${r.status}; ${r.body?.mensaje || JSON.stringify(r.body)}`).to.eq(201);
       esperarOk(r, 201);
-      return cy.registrarCredenciales(clave, { documento: datos.numero_documento, password: datos.password })
-        .then(() => ({ ...datos, id_usuario: r.body.id_usuario, documento: datos.numero_documento }));
+      cy.registrarCredenciales(clave, { documento: datos.numero_documento, password: datos.password });
+      return cy.wrap({ ...datos, id_usuario: r.body.id_usuario, documento: datos.numero_documento }, { log: false });
     });
   });
-  return intentar();
-};
 
 /** Registra un invitado desechable (con vehículo, cupo activo y entrada abierta) disponible como rol `clave`. */
 export const crearInvitadoComo = (clave, cambios = {}) => {
   const datos = invitadoBase(cambios);
   return cy.apiMultipart('celador', '/input_output/invitado', datos).then((r) => {
     esperarOk(r, 201);
-    return cy.registrarCredenciales(clave, { documento: datos.numero_documento, password: r.body.credenciales_temporales.password })
-      .then(() => ({ ...r.body, documento: datos.numero_documento, correo: datos.correo }));
+    cy.registrarCredenciales(clave, { documento: datos.numero_documento, password: r.body.credenciales_temporales.password });
+    return cy.wrap({ ...r.body, documento: datos.numero_documento, correo: datos.correo }, { log: false });
   });
 };
 

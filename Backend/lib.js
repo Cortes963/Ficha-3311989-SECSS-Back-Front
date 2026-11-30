@@ -30,7 +30,41 @@ export function page(query) {
   return { pagina, limite, offset: (pagina - 1) * limite };
 }
 export function required(body, fields) {
-  for (const field of fields) if (body[field] === undefined || body[field] === null || body[field] === '') throw Object.assign(new Error(`Falta el campo obligatorio: ${field}.`), { status: 400 });
+  const value = body ?? {};
+  for (const field of fields) if (value[field] === undefined || value[field] === null || value[field] === '') throw Object.assign(new Error(`Falta el campo obligatorio: ${field}.`), { status: 400 });
+}
+export function validateMotorcycleSpecifications(payload) {
+  const result = {};
+  const currentYear = new Date().getFullYear();
+  for (const [field, label, min, max] of [
+    ['cilindraje', 'cilindraje', 50, 2000],
+    ['modelo', 'modelo', 1970, currentYear + 1]
+  ]) {
+    if (payload[field] === undefined) continue;
+    const raw = payload[field];
+    const value = typeof raw === 'number' ? raw
+      : typeof raw === 'string' && raw.trim() ? Number(raw) : Number.NaN;
+    if (!Number.isInteger(value) || value < min || value > max) {
+      const range = field === 'modelo'
+        ? `un año entero entre ${min} y ${max}`
+        : `un entero entre ${min} y ${max}`;
+      throw Object.assign(new Error(`${label} debe ser ${range}.`), { status: 400 });
+    }
+    result[field] = value;
+  }
+  return result;
+}
+export function validateBicycleClass(value) {
+  const allowed = ['Montaña', 'Ruta', 'Urbana', 'Electrica'];
+  if (typeof value !== 'string' || !allowed.includes(value)) {
+    throw Object.assign(new Error(`clase_bicicleta debe ser una de: ${allowed.join(', ')}.`), { status: 400 });
+  }
+  return value;
+}
+export function validatePassword(value) {
+  if (typeof value !== 'string' || value.length < 8 || !/[A-Z]/.test(value) || !/\d/.test(value) || !/[^A-Za-z0-9]/.test(value)) {
+    throw Object.assign(new Error('La contraseña debe tener al menos 8 caracteres, una mayúscula, un número y un símbolo.'), { status: 400 });
+  }
 }
 export function error(res, err) {
   if (err?.code === 'ER_DUP_ENTRY') return res.status(409).json({ ok: false, mensaje: 'El registro ya existe.' });

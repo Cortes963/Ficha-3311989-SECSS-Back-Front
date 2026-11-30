@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { VehicleForm } from '@/modules/vehicle/components/VehicleForm';
 import { actualizarVehiculo, obtenerVehiculo } from '@/modules/vehicle/services/vehicleService';
@@ -37,6 +37,17 @@ export const VehicleEditPage = () => {
 
   if (cargando) return <div className="alert alert-info">Cargando vehículo...</div>;
   if (!vehiculo) return <div className="alert alert-warning">{error || 'No se encontró el vehículo solicitado.'}</div>;
+  if (vehiculo.esta_adentro) {
+    return (
+      <section>
+        <PageHeader title="Editar vehículo" backTo={`/vehiculos/${id}`} />
+        <div className="alert alert-warning" role="alert">
+          No puede editar este vehículo mientras esté dentro del establecimiento. Registre su salida y vuelva a intentarlo.
+        </div>
+        <Link className="btn btn-outline-secondary" to={`/vehiculos/${id}`}>Volver al detalle</Link>
+      </section>
+    );
+  }
 
   return (
     <section>

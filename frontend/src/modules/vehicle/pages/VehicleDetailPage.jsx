@@ -26,7 +26,7 @@ export const VehicleDetailPage = () => {
   if (cargando) return <div className="alert alert-info">Cargando vehículo...</div>;
   if (!vehiculo) return <div className="alert alert-warning">{error || 'No se encontró el vehículo solicitado.'}</div>;
 
-  const acciones = puedeGestionar
+  const acciones = puedeGestionar && !vehiculo.esta_adentro
     ? <Link className="btn btn-primary" to={`/vehiculos/${id}/editar`}><i className="bi bi-pencil me-1"></i>Editar</Link>
     : null;
 
@@ -37,6 +37,11 @@ export const VehicleDetailPage = () => {
         backTo="/vehiculos"
         actions={acciones}
       />
+      {vehiculo.esta_adentro && (
+        <div className="alert alert-warning" role="alert">
+          Este vehículo está dentro del establecimiento. La edición estará disponible después de registrar su salida.
+        </div>
+      )}
       <VehicleDetailForm key={vehiculo.id} initialData={vehiculo} readOnly />
     </section>
   );

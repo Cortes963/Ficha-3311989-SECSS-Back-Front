@@ -808,11 +808,12 @@ describe('Complementarias de input_output · Interfaz', () => {
     });
     it('CP-UI-IO-21: el correo debe cumplir el mismo patrón que valida el backend', () => {
       llenar({ ...invitadoBase(), correo: 'no-es-correo' });
-      cy.get('#correo').should('be.invalid');
+      cy.get('#correo:invalid').should('exist');
       cy.intercept('POST', '**/input_output/invitado').as('crear');
       cy.contains('button', 'Registrar invitado e ingreso').click();
       cy.get('@crear.all').should('have.length', 0);
-      cy.get('#correo').clear().type('a@b.c').should('be.valid');
+      cy.get('#correo').clear().type('a@b.c');
+      cy.get('#correo:valid').should('exist');
     });
   });
 });

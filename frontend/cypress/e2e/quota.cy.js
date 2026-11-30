@@ -10,6 +10,7 @@ import {
   asegurarDentro,
   defecto,
   refrescarCupo,
+  crearAprendiz,
 } from '../support/helpers';
 
 const IDS_INVALIDOS = ['abc', '0', '-1', '1.5'];
@@ -37,6 +38,16 @@ const prepararBase = () => {
   asegurarFuera('invitado1');
 };
 const restablecerCupos = () => { fijarCupo('aprendiz1', 1); fijarCupo('aprendiz2', 0); };
+const APRENDIZ_SIN_VEHICULO = 'quotaAprendizSinVehiculo';
+
+// Las cuentas sembradas tienen vehículo; esta cuenta desechable garantiza el escenario vacío.
+before(() => crearAprendiz(APRENDIZ_SIN_VEHICULO)
+  .then(() => cy.sesionApi(APRENDIZ_SIN_VEHICULO))
+  .then(({ id }) => cy.apiCall(APRENDIZ_SIN_VEHICULO, 'GET', `/quota/usuario/${id}`))
+  .then((r) => {
+    esperarOk(r);
+    expect(r.body.vehiculo, 'el aprendiz recién creado no debe tener vehículo').to.eq(null);
+  }));
 
 
 describe('HU-QT-01 · Cambiar estado de autorización de vehículo', () => {
@@ -112,7 +123,7 @@ describe('HU-QT-01 · Cambiar estado de autorización de vehículo', () => {
       }));
     }));
     it('CP-QT-35: par inexistente con estado=0 → 404', () => {
-      cy.sesionApi('aprendiz3').then(({ id }) => vehiculoDe('aprendiz1').then((v) => {
+      cy.sesionApi(APRENDIZ_SIN_VEHICULO).then(({ id }) => vehiculoDe('aprendiz1').then((v) => {
         patch('admin', id, v, { estado: 0 }).then((r) => esperarError(r, 404, 'Cupo no encontrado.'));
       }));
     });
@@ -344,7 +355,7 @@ describe('HU-QT-02 · Consultar autorización vehicular', () => {
       asegurarFuera('invitado1');
     });
     it('CP-QT-10: usuario sin cupo → vehiculo null', () => {
-      cy.apiCall('aprendiz3', 'GET', '/quota/me').then((r) => {
+      cy.apiCall(APRENDIZ_SIN_VEHICULO, 'GET', '/quota/me').then((r) => {
         esperarOk(r);
         expect(r.body.vehiculo).to.eq(null);
         expect(r.body.vehiculoEnParqueadero).to.eq(false);
@@ -406,7 +417,7 @@ describe('HU-QT-02 · Consultar autorización vehicular', () => {
       }));
     });
     it('CP-QT-22: par sin cupo → 404', () => {
-      cy.sesionApi('aprendiz3').then(({ id }) => vehiculoDe('aprendiz1').then((v) => {
+      cy.sesionApi(APRENDIZ_SIN_VEHICULO).then(({ id }) => vehiculoDe('aprendiz1').then((v) => {
         detalle('admin', id, v).then((r) => esperarError(r, 404, 'Autorización no encontrada.'));
       }));
     });
@@ -485,7 +496,7 @@ describe('HU-QT-02 · Consultar autorización vehicular', () => {
       cy.get('.alert-danger').should('contain', 'La autorización requiere identificadores numéricos válidos.');
     });
     it('CP-UI-QT-09: par inexistente muestra error', () => {
-      cy.sesionApi('aprendiz3').then(({ id }) => vehiculoDe('aprendiz1').then((v) => {
+      cy.sesionApi(APRENDIZ_SIN_VEHICULO).then(({ id }) => vehiculoDe('aprendiz1').then((v) => {
         cy.uiLogin('admin');
         cy.visit(`/cupos/${id}/${v}`);
         cy.get('.alert-danger').should('contain', 'Autorización no encontrada.');
@@ -506,7 +517,7 @@ describe('HU-QT-02 · Consultar autorización vehicular', () => {
       cy.contains('dt', 'Estado').next('dd').should('contain', 'Activo');
     });
     it('CP-UI-QT-11: usuario sin cupo ve el mensaje vacío', () => {
-      cy.uiLogin('aprendiz3');
+      cy.uiLogin(APRENDIZ_SIN_VEHICULO);
       cy.visit('/mi-cupo');
       cy.contains('No hay vehículo asociado.');
     });

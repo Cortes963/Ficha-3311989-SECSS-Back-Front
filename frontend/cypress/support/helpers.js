@@ -35,10 +35,12 @@ export const pasado = (minutos = 60) => new Date(Date.now() - minutos * 60 * 100
 /** Campos válidos de POST /input_output/invitado. `undefined` en un campo = omitirlo. */
 export const invitadoBase = (cambios = {}) => {
   const n = unico();
+  const letra = () => String.fromCharCode(65 + Math.floor(Math.random() * 26));
   return {
     tipo_documento: 'CC', numero_documento: n, primer_nombre: 'Invitado', segundo_nombre: '',
     primer_apellido: 'Prueba', segundo_apellido: '', n_celular: celularUnico(),
     correo: `invitado.${n}@prueba.test`, tipo_vehiculo: 'MOTO', marca: 'Yamaha', color: 'Negro',
+    placa: `${letra()}${letra()}${letra()}${n.slice(-2)}${letra()}`, cilindraje: 125, modelo: 2024,
     expira_en: futuro(), ...cambios,
   };
 };

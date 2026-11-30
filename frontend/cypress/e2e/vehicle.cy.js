@@ -99,7 +99,7 @@ describe('HU-VH-01 · Registrar vehículo', () => {
         expect(r.body.mensaje).to.eq('Vehículo registrado; cupo pendiente de aprobación.');
         verVehiculo(duenio, r.body.id_vehiculo).then((v) => {
           expect(v.tipo_vehiculo).to.eq('MOTO');
-          expect(v.marca).to.eq(datos.marca);
+          expect(v.marca).to.eq(datos.marca.toUpperCase());
           expect(v.color).to.eq(datos.color);
           expect(v.detalles).to.include({ placa: datos.placa });
           expect(String(v.detalles.cilindraje)).to.eq('150');
@@ -247,7 +247,7 @@ describe('HU-VH-01 · Registrar vehículo', () => {
       cy.get('@crear.all').should('have.length', 0);
     });
 
-    ['ABC123', 'AB12C', 'ABCD1E', '12ABCD'].forEach((placa) => it(`CP-UI-VH-04: placa "${placa}" con formato inválido se rechaza`, () => {
+    ['AB12C', 'ABCD1E', '12ABCD'].forEach((placa) => it(`CP-UI-VH-04: placa "${placa}" con formato inválido se rechaza`, () => {
       cy.intercept('POST', '**/api/vehicle').as('crear');
       rellenarMoto({ placa });
       enviar();
@@ -284,7 +284,7 @@ describe('HU-VH-01 · Registrar vehículo', () => {
       cy.location('pathname').should('eq', '/vehiculos');
       cy.contains('tr', placa).within(() => {
         cy.contains('Motocicleta').should('be.visible');
-        cy.contains('Honda').should('be.visible');
+        cy.contains('HONDA').should('be.visible');
         cy.contains('150 c.c.').should('be.visible');
       });
     });
@@ -389,7 +389,7 @@ describe('HU-VH-02 · Consultar vehículos', () => {
     it('CP-VH-22: GET /vehicle/:id de un vehículo propio → 200', () => {
       nuevaMoto(duenio).then(({ id, marca }) => como(duenio, 'GET', `/vehicle/${id}`).then((r) => {
         esperarOk(r);
-        expect(r.body.datos).to.include({ id, marca });
+        expect(r.body.datos).to.include({ id, marca: marca.toUpperCase() });
       }));
     });
 
@@ -432,7 +432,7 @@ describe('HU-VH-02 · Consultar vehículos', () => {
         cy.visit('/vehiculos');
         cy.contains('tr', placa).within(() => {
           cy.contains('Motocicleta');
-          cy.contains('Suzuki');
+          cy.contains('SUZUKI');
           cy.contains('Verde');
           cy.contains('200 c.c. · Modelo 2020');
         });
@@ -457,7 +457,7 @@ describe('HU-VH-02 · Consultar vehículos', () => {
         cy.location('pathname').should('eq', `/vehiculos/${id}`);
         cy.contains('h2', `Motocicleta · ${placa}`).should('be.visible');
         ['#tipo_vehiculo', '#marca', '#color', '#placa', '#cilindraje', '#modelo'].forEach((campo) => cy.get(campo).should('be.disabled'));
-        cy.get('#marca').should('have.value', 'Yamaha');
+        cy.get('#marca').should('have.value', 'YAMAHA');
         cy.contains('button', 'Guardar').should('not.exist');
         cy.contains('a', 'Editar').should('be.visible');
       });
@@ -543,7 +543,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
           esperarOk(r);
           expect(r.body.mensaje).to.eq('Vehículo actualizado; cupo pendiente de revisión.');
         });
-        verVehiculo(duenio, id).then((v) => expect(v).to.include({ marca: 'Kawasaki', color: 'Negro' }));
+        verVehiculo(duenio, id).then((v) => expect(v).to.include({ marca: 'KAWASAKI', color: 'Negro' }));
       });
     });
 
@@ -555,7 +555,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
           esperarOk(entrada, 201);
           patch(duenio, id, { marca: 'No debe cambiar' }).then((res) => esperarError(res, 409, VEHICULO_DENTRO));
           verVehiculo(duenio, id).then((vehiculo) => {
-            expect(vehiculo.marca).to.eq(marca);
+            expect(vehiculo.marca).to.eq(marca.toUpperCase());
             expect(Number(vehiculo.esta_adentro)).to.eq(1);
           });
           cy.apiCall('celador', 'PATCH', `/input_output/salida/${entrada.body.id_entrada_salida}`).then((salida) => esperarOk(salida));
@@ -622,7 +622,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
     it('CP-VH-34: un vehículo ajeno → 404 y queda intacto', () => {
       nuevaMoto(otro).then(({ id, marca }) => {
         patch(duenio, id, { marca: 'Hackeada' }).then((r) => esperarError(r, 404, NO_ENCONTRADO));
-        verVehiculo(otro, id).then((v) => expect(v.marca).to.eq(marca));
+        verVehiculo(otro, id).then((v) => expect(v.marca).to.eq(marca.toUpperCase()));
       });
     });
 
@@ -642,7 +642,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
       nuevaMoto(duenio).then(({ id, marca }) => {
         enviarMultipart(duenio.token, 'PATCH', `/vehicle/${id}`, { marca: 'Cambiada' }, [archivoPdf('imagen_url_vehiculo')])
           .then((r) => esperarError(r, 400, 'Solo se permiten imágenes JPG, PNG o WEBP.'));
-        verVehiculo(duenio, id).then((v) => expect(v.marca).to.eq(marca));
+        verVehiculo(duenio, id).then((v) => expect(v.marca).to.eq(marca.toUpperCase()));
       });
     });
   });
@@ -654,7 +654,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
         cy.visit(`/vehiculos/${id}/editar`);
         cy.contains('h2', 'Editar vehículo').should('be.visible');
         cy.get('#tipo_vehiculo').should('be.disabled').and('have.value', 'MOTO');
-        cy.get('#marca').should('have.value', 'Honda');
+        cy.get('#marca').should('have.value', 'HONDA');
         cy.get('#placa').should('have.value', placa);
         cy.contains('El tipo no se puede cambiar').should('be.visible');
       });

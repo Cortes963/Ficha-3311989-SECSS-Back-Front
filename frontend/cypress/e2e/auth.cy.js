@@ -81,7 +81,21 @@ describe('auth · API', () => {
         login(a.documento, a.password).then((r) => esperarOk(r));
       });
     });
-    it.skip('CP-AU-10: cuenta temporal expirada → 403 "La cuenta temporal ya expiró." (requiere alterar expira_en en la base)', () => {});
+    const usuarioInvitadoVencido = Cypress.expose('seed')?.usuarioInactivoId;
+    (usuarioInvitadoVencido ? it : it.skip)('CP-AU-10: el invitado vencido de la base no puede iniciar sesión → 403', () => {
+      cy.apiCall('admin', 'GET', `/users/${usuarioInvitadoVencido}`).then((u) => {
+        esperarOk(u);
+        expect(u.body.datos.id).to.eq(usuarioInvitadoVencido);
+        const documento = u.body.datos.numero_documento;
+        return login(documento, Cypress.expose('password')).then((r) => {
+          esperarError(r, 403);
+          expect(r.body.mensaje).to.be.oneOf([
+            'Cuenta inactiva.',
+            'La cuenta temporal ya expiró.',
+          ]);
+        });
+      });
+    });
     it('CP-AU-11: contraseña no textual (número) responde 4xx, nunca 500', () => {
       cy.apiCall(null, 'POST', '/auth/storeAuthLogin', { body: { numero_documento: credenciales('celador').documento, password: 12345678901 } })
         .then((r) => expect(r.status).to.be.within(400, 499));

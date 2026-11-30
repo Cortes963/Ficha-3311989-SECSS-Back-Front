@@ -5,12 +5,21 @@
  */
 
 import db from '../db.js';
-import { actorId, error, integer, required } from '../lib.js';
+import { actorId, error, integer, required, validateBicycleClass, validateMotorcycleSpecifications } from '../lib.js';
 import { removeUploadedFile, saveUploadedFile } from '../services/fileStorage.service.js';
 
 // Imagen genérica para vehículos registrados sin fotos (la misma que usa el registro de invitados).
 // Las columnas imagen_url_* de `vehiculo` y `detalle_moto` no aceptan NULL, por eso no se puede guardar vacío.
 const GENERIC_IMAGE = '3/6174426c-cc93-42c9-a968-28e5b470c31f.jpg';
+const PLATE_PATTERN = /^[A-Z]{3}\d{2}[A-Z0-9]$/;
+
+function normalizePlate(value) {
+  const plate = String(value ?? '').trim().toUpperCase();
+  if (!PLATE_PATTERN.test(plate)) {
+    throw Object.assign(new Error('placa debe tener un formato válido (ejemplo: ABC12D).'), { status: 400 });
+  }
+  return plate;
+}
 
 function parseJsonValue(value) {
   if (typeof value !== 'string') return value;
@@ -101,6 +110,8 @@ export async function indexVehicle(req, res) {
 
     const [vehicles] = await db.query(
       `SELECT v.*, av.estado AS estado_cupo,
+              EXISTS (SELECT 1 FROM entrada_salida es
+                     WHERE es.id_vehiculo = v.id AND es.fecha_hora_salida IS NULL) AS esta_adentro,
               dm.placa, dm.cilindraje, dm.modelo,
               dm.imagen_url_soat, dm.imagen_url_tecnomecanica_vigente,
               dbi.numero_marco, dbi.clase_bicicleta
@@ -126,6 +137,8 @@ export async function showVehicle(req, res) {
 
     const [rows] = await db.query(
       `SELECT v.*, av.estado AS estado_cupo,
+              EXISTS (SELECT 1 FROM entrada_salida es
+                     WHERE es.id_vehiculo = v.id AND es.fecha_hora_salida IS NULL) AS esta_adentro,
               dm.placa, dm.cilindraje, dm.modelo,
               dm.imagen_url_soat, dm.imagen_url_tecnomecanica_vigente,
               dbi.numero_marco, dbi.clase_bicicleta
@@ -155,15 +168,35 @@ export async function storeVehicle(req, res) {
   try {
     const payload = normalizeVehiclePayload(req);
     const ownerId = actorId(req);
-    const prepared = await persistUploadedVehicleImages(connection, req, ownerId, payload, uploaded);
-    const vehicleType = String(prepared.tipo_vehiculo ?? '').toUpperCase();
+    const vehicleType = String(payload.tipo_vehiculo ?? '').toUpperCase();
 
-    required(prepared, ['tipo_vehiculo', 'marca', 'color']);
+    required(payload, ['tipo_vehiculo', 'marca', 'color']);
 
     if (!['MOTO', 'BICICLETA'].includes(vehicleType)) {
       throw Object.assign(new Error('tipo_vehiculo debe ser MOTO o BICICLETA.'), { status: 400 });
     }
 
+    let bikeData;
+    if (vehicleType === 'BICICLETA') {
+      bikeData = {
+        numero_marco: coalesceDetailValue(payload, ['numero_marco', 'numeroMarco']),
+        clase_bicicleta: coalesceDetailValue(payload, ['clase_bicicleta', 'tipoBicicleta'])
+      };
+      required(bikeData, ['numero_marco', 'clase_bicicleta']);
+      bikeData.clase_bicicleta = validateBicycleClass(bikeData.clase_bicicleta);
+    } else {
+      const motoData = {
+        placa: coalesceDetailValue(payload, ['placa', 'placa_moto']),
+        cilindraje: coalesceDetailValue(payload, ['cilindraje']),
+        modelo: coalesceDetailValue(payload, ['modelo'])
+      };
+      required(motoData, ['placa', 'cilindraje', 'modelo']);
+      motoData.placa = normalizePlate(motoData.placa);
+      Object.assign(motoData, validateMotorcycleSpecifications(motoData));
+      Object.assign(payload, motoData);
+    }
+
+    const prepared = await persistUploadedVehicleImages(connection, req, ownerId, payload, uploaded);
     await connection.beginTransaction();
 
     await connection.query(
@@ -191,6 +224,8 @@ export async function storeVehicle(req, res) {
         imagen_url_tecnomecanica_vigente: prepared.imagen_url_tecnomecanica_vigente ?? GENERIC_IMAGE
       };
       required(motoData, ['placa', 'cilindraje', 'modelo']);
+      motoData.placa = normalizePlate(motoData.placa);
+      Object.assign(motoData, validateMotorcycleSpecifications(motoData));
       await connection.query(
         `INSERT INTO detalle_moto (
            id_vehiculo, placa, cilindraje, modelo,
@@ -201,11 +236,6 @@ export async function storeVehicle(req, res) {
          motoData.imagen_url_tecnomecanica_vigente]
       );
     } else {
-      const bikeData = {
-        numero_marco: coalesceDetailValue(prepared, ['numero_marco', 'numeroMarco']),
-        clase_bicicleta: coalesceDetailValue(prepared, ['clase_bicicleta', 'tipoBicicleta'])
-      };
-      required(bikeData, ['numero_marco', 'clase_bicicleta']);
       await connection.query(
         `INSERT INTO detalle_bicicleta (id_vehiculo, numero_marco, clase_bicicleta)
          VALUES (?, ?, ?)`,
@@ -245,7 +275,6 @@ export async function updateVehicle(req, res) {
     const vehicleId = integer(req.params.id, 'id');
     const ownerId = actorId(req);
     const payload = normalizeVehiclePayload(req);
-    const prepared = await persistUploadedVehicleImages(connection, req, ownerId, payload, uploaded);
 
     const [ownership] = await connection.query(
       'SELECT v.tipo_vehiculo FROM auth_vehiculo av JOIN vehiculo v ON v.id = av.id_vehiculo WHERE av.id_usuario = ? AND av.id_vehiculo = ?',
@@ -256,9 +285,38 @@ export async function updateVehicle(req, res) {
       return res.status(404).json({ ok: false, mensaje: 'Vehículo no encontrado.' });
     }
 
+    const vehicleType = ownership[0].tipo_vehiculo;
+    if (vehicleType === 'BICICLETA') {
+      const bicycleClass = payload.clase_bicicleta !== undefined ? payload.clase_bicicleta : payload.tipoBicicleta;
+      if (bicycleClass !== undefined) payload.clase_bicicleta = validateBicycleClass(bicycleClass);
+    }
+    const updatedPlate = coalesceDetailValue(payload, ['placa', 'placa_moto']);
+    if (updatedPlate !== undefined) payload.placa = normalizePlate(updatedPlate);
+    if (vehicleType === 'MOTO') Object.assign(payload, validateMotorcycleSpecifications(payload));
+
     await connection.beginTransaction();
 
-    const vehicleType = ownership[0].tipo_vehiculo;
+    const [lockedOwnership] = await connection.query(
+      'SELECT v.tipo_vehiculo FROM auth_vehiculo av JOIN vehiculo v ON v.id = av.id_vehiculo WHERE av.id_usuario = ? AND av.id_vehiculo = ? FOR UPDATE',
+      [ownerId, vehicleId]
+    );
+    if (!lockedOwnership.length) {
+      await connection.rollback();
+      return res.status(404).json({ ok: false, mensaje: 'Vehículo no encontrado.' });
+    }
+
+    const [openEntries] = await connection.query(
+      'SELECT id FROM entrada_salida WHERE id_vehiculo = ? AND fecha_hora_salida IS NULL FOR UPDATE',
+      [vehicleId]
+    );
+    if (openEntries.length) {
+      throw Object.assign(
+        new Error('No se puede editar un vehículo mientras esté dentro del establecimiento. Registre su salida antes de editarlo.'),
+        { status: 409 }
+      );
+    }
+
+    const prepared = await persistUploadedVehicleImages(connection, req, ownerId, payload, uploaded);
     const topLevelAssignments = [];
     const topLevelValues = [];
     const topLevelFields = [
@@ -283,7 +341,7 @@ export async function updateVehicle(req, res) {
       const updateFields = [];
       const updateValues = [];
       for (const field of ['placa', 'cilindraje', 'modelo', 'imagen_url_soat', 'imagen_url_tecnomecanica_vigente']) {
-        const value = prepared[field];
+        const value = field === 'placa' ? prepared.placa : prepared[field];
         if (value !== undefined) {
           updateFields.push(`${field} = ?`);
           updateValues.push(value ?? null);
@@ -341,6 +399,44 @@ export async function updateVehicle(req, res) {
   } catch (err) {
     await Promise.all(uploaded.map(removeUploadedFile));
     await connection.rollback();
+    return error(res, err);
+  } finally {
+    connection.release();
+  }
+}
+
+// PATCH /api/vehicle/:id/estado changes vehicle availability, not quota approval.
+export async function updateVehicleState(req, res) {
+  const connection = await db.getConnection();
+  let transactionStarted = false;
+  try {
+    const vehicleId = integer(req.params.id, 'id');
+    const rawState = req.body?.estado;
+    if (![0, 1, '0', '1'].includes(rawState)) {
+      throw Object.assign(new Error('estado debe ser 0 o 1.'), { status: 400 });
+    }
+    const state = Number(rawState);
+    const ownerId = actorId(req);
+
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [rows] = await connection.query(
+      `SELECT v.estado FROM vehiculo v
+       JOIN auth_vehiculo av ON av.id_vehiculo = v.id
+       WHERE av.id_usuario = ? AND av.id_vehiculo = ? FOR UPDATE`,
+      [ownerId, vehicleId]
+    );
+    if (!rows.length) {
+      await connection.rollback();
+      return res.status(404).json({ ok: false, mensaje: 'Vehículo no encontrado.' });
+    }
+    if (Number(rows[0].estado) !== state) {
+      await connection.query('UPDATE vehiculo SET estado = ? WHERE id = ?', [state, vehicleId]);
+    }
+    await connection.commit();
+    return res.json({ ok: true, mensaje: state ? 'Vehículo activado.' : 'Vehículo desactivado.' });
+  } catch (err) {
+    if (transactionStarted) await connection.rollback();
     return error(res, err);
   } finally {
     connection.release();

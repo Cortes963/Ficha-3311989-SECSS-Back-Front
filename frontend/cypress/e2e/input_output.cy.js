@@ -22,7 +22,7 @@ import {
 } from '../support/helpers';
 
 const IDS_INVALIDOS = ['abc', '0', '-1', '1.5'];
-const SIN_CUPO = 'El usuario no tiene un cupo activo para ese vehículo.';
+const INGRESO_NO_AUTORIZADO = 'El usuario requiere cuenta activa y vigente, cupo activo y vehículo activo.';
 const TRES_IMAGENES = ['imagen_url_vehiculo', 'imagen_url_identificacion_vehiculo', 'imagen_url_tarjeta_propiedad'];
 
 const doc = (rol) => Cypress.expose('users')[rol].documento;
@@ -78,17 +78,17 @@ describe('HU-IO-01 · Registrar entrada', () => {
     it('CP-IO-31: cupo inactivo → 403', () => {
       fijarCupo('aprendiz2', 0);
       cy.sesionApi('aprendiz2').then(({ id }) => vehiculoDe('aprendiz2').then((v) => {
-        entrada(id, v).then((r) => esperarError(r, 403, SIN_CUPO));
+        entrada(id, v).then((r) => esperarError(r, 403, INGRESO_NO_AUTORIZADO));
       }));
     });
     it('CP-IO-32: usuario sin cupo → 403', () => {
       cy.sesionApi('aprendiz3').then(({ id }) => vehiculoDe('aprendiz1').then((v) => {
-        entrada(id, v).then((r) => esperarError(r, 403, SIN_CUPO));
+        entrada(id, v).then((r) => esperarError(r, 403, INGRESO_NO_AUTORIZADO));
       }));
     });
     it('CP-IO-33: vehículo de otro usuario → 403', () => {
       cy.sesionApi('aprendiz1').then(({ id }) => vehiculoDe('invitado1').then((v) => {
-        entrada(id, v).then((r) => esperarError(r, 403, SIN_CUPO));
+        entrada(id, v).then((r) => esperarError(r, 403, INGRESO_NO_AUTORIZADO));
       }));
     });
     it('CP-IO-34: falta id_usuario_entra → 400', () => {
@@ -798,8 +798,21 @@ describe('Complementarias de input_output · Interfaz', () => {
       cy.get('select[name="tipo_documento"] option').then(($o) => expect([...$o].map((o) => o.textContent)).to.deep.eq(['CC', 'CE', 'PPT']));
       cy.get('select[name="tipo_vehiculo"] option').then(($o) => expect([...$o].map((o) => o.textContent)).to.deep.eq(['MOTO', 'BICICLETA']));
       cy.get('#expira_en').should('not.exist');
-      cy.contains('La cuenta del invitado vence automáticamente a los seis meses.');
-      cy.get('#correo').should('have.attr', 'type', 'email');
+      cy.contains('Solo se registran invitados nuevos.');
+      cy.contains('Si el documento o correo ya pertenece a una cuenta, el alta como invitado será rechazada.');
+      cy.contains('La cuenta creada vence automáticamente a los seis meses.');
+      cy.get('#correo').should('have.attr', 'type', 'text')
+        .and('have.attr', 'pattern', '[^\\s@]+@[^\\s@]+\\.[^\\s@]+');
+      cy.get('#cilindraje').should('have.attr', 'step', '1');
+      cy.get('#modelo').should('have.attr', 'step', '1');
+    });
+    it('CP-UI-IO-21: el correo debe cumplir el mismo patrón que valida el backend', () => {
+      llenar({ ...invitadoBase(), correo: 'no-es-correo' });
+      cy.get('#correo').should('be.invalid');
+      cy.intercept('POST', '**/input_output/invitado').as('crear');
+      cy.contains('button', 'Registrar invitado e ingreso').click();
+      cy.get('@crear.all').should('have.length', 0);
+      cy.get('#correo').clear().type('a@b.c').should('be.valid');
     });
   });
 });

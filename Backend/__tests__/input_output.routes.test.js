@@ -178,6 +178,24 @@ describe('POST /input_output/entrada (registrar ingreso)', () => {
     expect(conn.rollback).toHaveBeenCalled();
     expect(sqlsOf(conn.query).some((s) => s.startsWith('INSERT'))).toBe(false);
   });
+  test('vehículo, usuario o cuenta inactivos/vencidos → 403 antes de crear entrada', async () => {
+    mockSql(conn.query, [
+      [/^SELECT 1 FROM auth_vehiculo/, (sql) => {
+        expect(sql).toContain('AND av.estado=1 AND v.estado=1');
+        expect(sql).toContain('AND u.estado=1 AND c.estado=1');
+        expect(sql).toContain('(c.expira_en IS NULL OR c.expira_en > NOW())');
+        expect(sql).toMatch(/FOR UPDATE$/);
+        return [[]];
+      }],
+      [/^SELECT id FROM entrada_salida/, [[]]],
+      [/^INSERT INTO entrada_salida/, [{ insertId: 70 }]],
+    ]);
+    const res = await post({ id_usuario_entra: 1, id_vehiculo: 2 });
+    expect(res.status).toBe(403);
+    expect(res.body.mensaje).toContain('cuenta activa y vigente');
+    expect(conn.rollback).toHaveBeenCalled();
+    expect(sqlsOf(conn.query).some((sql) => sql.startsWith('INSERT INTO entrada_salida'))).toBe(false);
+  });
   test('vehículo ya DENTRO (entrada abierta) → 409 + rollback', async () => {
     reglas({ abiertas: [{ id: 3 }] });
     const res = await post({ id_usuario_entra: 1, id_vehiculo: 2 });
@@ -190,7 +208,9 @@ describe('POST /input_output/entrada (registrar ingreso)', () => {
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ ok: true, id_entrada_salida: 70 });
     const sqls = sqlsOf(conn.query);
-    expect(sqls[0]).toMatch(/estado=1 FOR UPDATE$/);
+    expect(sqls[0]).toContain('AND u.estado=1 AND c.estado=1');
+    expect(sqls[0]).toContain('(c.expira_en IS NULL OR c.expira_en > NOW())');
+    expect(sqls[0]).toMatch(/FOR UPDATE$/);
     expect(sqls[1]).toMatch(/fecha_hora_salida IS NULL FOR UPDATE$/);
     expect(conn.query.mock.calls[2][1]).toEqual([1, 2, 7]);       // ignora el celador del body
     expect(conn.commit).toHaveBeenCalled();
@@ -339,7 +359,7 @@ describe('POST /input_output/invitado (alta de invitado + vehículo + entrada)',
     expect(res.status).toBe(201);
     expect(conn.query).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO detalle_moto'),
-      [80, 'ABC12D', 125, '2024', GENERICA, GENERICA]
+      [80, 'ABC12D', 125, 2024, GENERICA, GENERICA]
     );
   });
   test('BICICLETA con número de marco corto → 400', async () => {

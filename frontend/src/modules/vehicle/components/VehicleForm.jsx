@@ -101,15 +101,15 @@ export const VehicleForm = ({
     if (!campos.color.trim()) nuevos.color = 'El color es obligatorio.';
 
     if (esMoto) {
-      if (!/^[A-Z]{3}\d{2}[A-Z]$/.test(campos.placa.trim().toUpperCase())) {
+      if (!/^[A-Z]{3}\d{2}[A-Z0-9]$/.test(campos.placa.trim().toUpperCase())) {
         nuevos.placa = 'Formato de placa inválido (ejemplo: ABC12G).';
       }
       const cilindraje = Number(campos.cilindraje);
-      if (!cilindraje || cilindraje < 50 || cilindraje > 2000) {
+      if (!Number.isInteger(cilindraje) || cilindraje < 50 || cilindraje > 2000) {
         nuevos.cilindraje = 'El cilindraje debe estar entre 50 y 2000 c.c.';
       }
       const modelo = Number(campos.modelo);
-      if (!modelo || modelo < 1970 || modelo > anioActual + 1) {
+      if (!Number.isInteger(modelo) || modelo < 1970 || modelo > anioActual + 1) {
         nuevos.modelo = `El modelo debe estar entre 1970 y ${anioActual + 1}.`;
       }
     } else {

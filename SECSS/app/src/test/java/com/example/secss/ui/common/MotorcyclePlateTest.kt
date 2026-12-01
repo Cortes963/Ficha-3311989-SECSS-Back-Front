@@ -6,10 +6,10 @@ import org.junit.Test
 
 class MotorcyclePlateTest {
     @Test
-    fun acceptsLettersOrDigitAtTheEnd() {
+    fun acceptsStandardAndExtendedMotorcycleSeries() {
+        assertTrue(MotorcyclePlate.isValid("ABC12"))
         assertTrue(MotorcyclePlate.isValid("ABC12G"))
         assertTrue(MotorcyclePlate.isValid("ABC12D"))
-        assertTrue(MotorcyclePlate.isValid("ABC120"))
     }
 
     @Test
@@ -21,6 +21,7 @@ class MotorcyclePlateTest {
     fun rejectsMalformedPlates() {
         assertFalse(MotorcyclePlate.isValid("AB12D"))
         assertFalse(MotorcyclePlate.isValid("ABC1234"))
+        assertFalse(MotorcyclePlate.isValid("ABC123"))
         assertFalse(MotorcyclePlate.isValid("ABC 12D"))
     }
 }

@@ -7,7 +7,8 @@
 import db from '../db.js'; import { ROLES, actorId,error,integer,page } from '../lib.js';
 
 export async function indexQuota(req,res){try{const {pagina,limite,offset}=page(req.query);
-const [[total]]=await db.query('SELECT COUNT(*) total FROM auth_vehiculo');
+// Solo los vehículos que el propietario seleccionó (estado=1) llegan a revisión del cupo.
+const [[total]]=await db.query('SELECT COUNT(*) total FROM auth_vehiculo av JOIN vehiculo v ON v.id=av.id_vehiculo WHERE v.estado=1');
 const [datos]=await db.query(`SELECT av.id_usuario,av.id_vehiculo,av.estado,av.id_usuario_administrador,
 u.numero_documento,CONCAT(u.primer_nombre,' ',u.primer_apellido) AS usuario,
 da.ficha,da.fecha_vinculacion,da.fecha_terminacion,c.nombre_centro,
@@ -20,6 +21,7 @@ LEFT JOIN centro c ON c.id=da.id_centro
 LEFT JOIN usuario a ON a.id=av.id_usuario_administrador
 LEFT JOIN detalle_moto dm ON dm.id_vehiculo=v.id
 LEFT JOIN detalle_bicicleta db ON db.id_vehiculo=v.id
+WHERE v.estado=1
 ORDER BY av.updated_at DESC LIMIT ? OFFSET ?`,[limite,offset]);
 const normalized=datos.map((row)=>({
 ...row,
@@ -82,7 +84,9 @@ export async function showQuotaDetail(req, res) {
               u.numero_documento,CONCAT(u.primer_nombre,' ',u.primer_apellido) AS usuario,
               da.ficha,da.fecha_vinculacion,da.fecha_terminacion,c.nombre_centro,
               v.tipo_vehiculo,v.marca,v.color,
+              v.imagen_url_tarjeta_propiedad,v.imagen_url_identificacion_vehiculo,v.imagen_url_vehiculo,
               dm.placa,dm.cilindraje,dm.modelo,
+              dm.imagen_url_soat,dm.imagen_url_tecnomecanica_vigente,
               db.numero_marco,db.clase_bicicleta,
               COALESCE(dm.placa,db.numero_marco) AS identificador_vehiculo,
               CONCAT(a.primer_nombre,' ',a.primer_apellido) AS administrador_auditor
@@ -115,12 +119,29 @@ export async function showMyQuota(req, res) {
 export async function updateQuotaState(req,res){try{
     const user=integer(req.params.idUsuario,'idUsuario'),vehicle=integer(req.params.idVehiculo,'idVehiculo'),estado=Number(req.body.estado);
     if(![0,1].includes(estado))throw Object.assign(new Error('estado debe ser 0 o 1.'),{status:400});
+    if(estado===1){
+      const [selected]=await db.query(
+        `SELECT v.estado FROM auth_vehiculo av JOIN vehiculo v ON v.id=av.id_vehiculo
+         WHERE av.id_usuario=? AND av.id_vehiculo=?`,[user,vehicle]
+      );
+      if(!selected.length)return res.status(404).json({ok:false,mensaje:'Cupo no encontrado.'});
+      if(Number(selected[0].estado)!==1)return res.status(409).json({ok:false,mensaje:'El propietario debe activar este vehículo antes de aprobar el cupo.'});
+    }
     // 1) Primero se actualiza el cupo indicado (y se audita al administrador). Si no existe se responde 404
     //    sin haber tocado ningún otro cupo del usuario.
-    const [r]=await db.query('UPDATE auth_vehiculo SET estado=?,id_usuario_administrador=? WHERE id_usuario=? AND id_vehiculo=?',[estado,actorId(req),user,vehicle]);
+    const [r]=await db.query(
+      `UPDATE auth_vehiculo av JOIN vehiculo v ON v.id=av.id_vehiculo
+       SET av.estado=?,av.id_usuario_administrador=?
+       WHERE av.id_usuario=? AND av.id_vehiculo=? AND (?=0 OR v.estado=1)`,
+      [estado,actorId(req),user,vehicle,estado]
+    );
     if(!r.affectedRows) {
-      const [rows]=await db.query('SELECT 1 FROM auth_vehiculo WHERE id_usuario=? AND id_vehiculo=?',[user,vehicle]);
+      const [rows]=await db.query(
+        `SELECT v.estado FROM auth_vehiculo av JOIN vehiculo v ON v.id=av.id_vehiculo
+         WHERE av.id_usuario=? AND av.id_vehiculo=?`,[user,vehicle]
+      );
       if(!rows.length)return res.status(404).json({ok:false,mensaje:'Cupo no encontrado.'});
+      if(estado===1 && Number(rows[0].estado)!==1)return res.status(409).json({ok:false,mensaje:'El propietario debe activar este vehículo antes de aprobar el cupo.'});
     }
     // 2) Regla "un solo cupo activo por usuario": solo cuando el cupo existe y se habilita, se deshabilitan los demás.
     if(estado===1)await db.query('UPDATE auth_vehiculo SET estado=0 WHERE id_usuario=? AND id_vehiculo<>? AND estado=1',[user,vehicle]);

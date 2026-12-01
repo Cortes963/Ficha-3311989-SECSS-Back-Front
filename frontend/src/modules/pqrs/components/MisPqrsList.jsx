@@ -22,6 +22,9 @@ export const MisPqrsList = () => {
   const [idExpandido, setIdExpandido] = useState(null);
   // Cache por id de pqrs: 'cargando' | 'sin-respuesta' | { asunto, cuerpo, ... }
   const [respuestas, setRespuestas] = useState({});
+  const [busqueda, setBusqueda] = useState('');
+  const [estadoFiltro, setEstadoFiltro] = useState('');
+  const [ordenAsc, setOrdenAsc] = useState(false);
 
   const cargar = async () => {
     if (!user?.id) return;
@@ -61,6 +64,10 @@ export const MisPqrsList = () => {
   };
 
   const formatearFecha = (fechaHora) => (fechaHora ? fechaHora.substring(0, 16).replace('T', ' ') : '—');
+  const filasVisibles = [...pqrsPage.content]
+    .filter((pqrs) => `${pqrs.asunto} ${pqrs.cuerpo}`.toLocaleLowerCase().includes(busqueda.trim().toLocaleLowerCase()) &&
+      (!estadoFiltro || String(pqrs.estado) === estadoFiltro))
+    .sort((a, b) => (ordenAsc ? 1 : -1) * (new Date(a.fechaHora) - new Date(b.fechaHora)));
 
   return (
     <div className="card shadow-sm border-0">
@@ -71,6 +78,18 @@ export const MisPqrsList = () => {
         </button>
       </div>
       <div className="card-body p-0">
+        <div className="p-3 d-flex flex-wrap gap-2 align-items-center">
+          <input className="form-control form-control-sm flex-grow-1" aria-label="Buscar mis PQRS" placeholder="Buscar asunto o descripción..." value={busqueda} onChange={(event) => setBusqueda(event.target.value)} />
+          <select className="form-select form-select-sm w-auto" aria-label="Filtrar mis PQRS por estado" value={estadoFiltro} onChange={(event) => setEstadoFiltro(event.target.value)}>
+            <option value="">Todos los estados</option>
+            <option value="1">Radicada</option><option value="2">En trámite</option>
+            <option value="3">Resuelta</option><option value="4">Cerrada</option>
+          </select>
+          <button className="btn btn-sm btn-outline-secondary" onClick={() => setOrdenAsc((actual) => !actual)}>
+            Fecha {ordenAsc ? 'más antigua primero' : 'más reciente primero'}
+          </button>
+          <span className="small text-muted">{filasVisibles.length} de {pqrsPage.content.length} en esta página</span>
+        </div>
         {errorCarga && <div className="alert alert-danger m-3">{errorCarga}</div>}
 
         {cargando ? (
@@ -87,12 +106,12 @@ export const MisPqrsList = () => {
                 </tr>
               </thead>
               <tbody>
-                {pqrsPage.content.length === 0 && (
+                {filasVisibles.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="text-center py-4 text-muted">Aún no has radicado ninguna PQRS.</td>
+                    <td colSpan={4} className="text-center py-4 text-muted">No hay PQRS que coincidan con los filtros de esta página.</td>
                   </tr>
                 )}
-                {pqrsPage.content.map((pqrs) => {
+                {filasVisibles.map((pqrs) => {
                   const estadoInfo = estadoPqrsInfo(pqrs.estado);
                   const respuesta = respuestas[pqrs.id];
                   const expandida = idExpandido === pqrs.id;

@@ -12,6 +12,7 @@ import com.example.secss.data.repository.AuthSession
 import com.example.secss.ui.pqrs.PqrsListActivity
 import com.example.secss.ui.report.ReportListActivity
 import com.example.secss.ui.auth.AuthViewModel
+import com.example.secss.ui.UserActivity
 
 class HomeActivity : ComponentActivity() {
     private lateinit var authViewModel: AuthViewModel
@@ -61,6 +62,28 @@ class HomeActivity : ComponentActivity() {
             setTextColor(Color.rgb(80, 88, 92))
             setPadding(0, 0, 0, UiComponents.dp(this@HomeActivity, 18))
         })
+
+        if (role == "APRENDIZ" || role == "INVITADO") {
+            homeCard(root, "Información personal y cuenta", "Consulta tu perfil, actualiza tus datos permitidos y cambia la contraseña.", "Abrir mi perfil") {
+                startActivity(Intent(this, UserActivity::class.java).putExtra(UserActivity.EXTRA_MODE, UserActivity.MODE_PROFILE))
+            }
+        }
+
+        when (role) {
+            "ADMINISTRADOR" -> {
+                userDirectoryCard(root, "Usuarios y rol", "Consulta todos los usuarios y sus roles.", null)
+                userDirectoryCard(root, "Aprendices", "Consulta los datos de aprendices.", "APRENDIZ")
+                userDirectoryCard(root, "Jefes de seguridad", "Consulta, habilita o deshabilita jefes y registra o asigna nuevos.", "JEFE_SEGURIDAD")
+                userDirectoryCard(root, "Invitados", "Consulta y administra el estado de invitados.", "INVITADO")
+            }
+            "JEFE_SEGURIDAD" -> {
+                userDirectoryCard(root, "Usuarios y rol", "Consulta usuarios y sus roles.", null)
+                userDirectoryCard(root, "Aprendices", "Consulta los datos de aprendices.", "APRENDIZ")
+                userDirectoryCard(root, "Celadores", "Consulta, habilita o deshabilita celadores y registra o asigna nuevos.", "CELADOR")
+                userDirectoryCard(root, "Invitados", "Consulta los datos de invitados.", "INVITADO")
+            }
+            "CELADOR" -> userDirectoryCard(root, "Invitados", "Consulta invitados y reactiva únicamente cuentas inactivas.", "INVITADO")
+        }
 
         if (role in setOf("APRENDIZ", "INVITADO")) {
             homeCard(root, "Vehículos", "Registra y consulta motos y bicicletas asociadas a tu cuenta SECSS.", "Abrir módulo Vehículos") {
@@ -134,4 +157,10 @@ class HomeActivity : ComponentActivity() {
     }
 
     private fun isOwnOnly() = role == "APRENDIZ" || role == "INVITADO"
+
+    private fun userDirectoryCard(root: LinearLayout, title: String, description: String, targetRole: String?) {
+        homeCard(root, title, description, "Abrir $title") {
+            startActivity(Intent(this, UserActivity::class.java).putExtra(UserActivity.EXTRA_ROLE, targetRole.orEmpty()))
+        }
+    }
 }

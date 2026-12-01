@@ -11,6 +11,7 @@ import {
 
 const estaActivo = (estado) => Number(estado) === 1 || estado === true;
 const cupoActivo = (estado) => estado === 1 || estado === true || String(estado).toLowerCase() === 'activo';
+const filaPresente = (row) => Boolean(row.esta_adentro);
 
 /**
  * Listado "Mis vehículos": punto de entrada del módulo.
@@ -36,9 +37,12 @@ export const VehiclePage = () => {
 
   const cambiarEstado = async (vehiculo) => {
     const estado = estaActivo(vehiculo.estado) ? 0 : 1;
+    if (estado === 1 && !window.confirm('Al seleccionar este vehículo, los demás quedarán inactivos y el cupo volverá a requerir aprobación del administrador. ¿Continuar?')) return;
     try {
       const respuesta = await actualizarEstadoVehiculo(vehiculo.id, estado);
-      setVehiculos((actuales) => actuales.map((item) => item.id === vehiculo.id ? { ...item, estado } : item));
+      setVehiculos((actuales) => actuales.map((item) => estado === 1
+        ? { ...item, estado: item.id === vehiculo.id ? 1 : 0, estado_cupo: 0 }
+        : item.id === vehiculo.id ? { ...item, estado: 0, estado_cupo: 0 } : item));
       setMensaje({ tipo: 'success', texto: respuesta?.mensaje || (estado ? 'Vehículo activado.' : 'Vehículo desactivado.') });
     } catch (error) {
       setMensaje({ tipo: 'danger', texto: error.message });
@@ -49,6 +53,8 @@ export const VehiclePage = () => {
     {
       key: 'tipo_vehiculo',
       label: 'Tipo',
+      filterOptions: [{ value: 'MOTO', label: 'Motocicleta' }, { value: 'BICICLETA', label: 'Bicicleta' }],
+      sortValue: (row) => row.tipo_vehiculo,
       render: (fila) => (
         <span className="badge text-bg-light border">
           <i className={`bi ${fila.tipo_vehiculo === 'MOTO' ? 'bi-scooter' : 'bi-bicycle'} me-1`}></i>
@@ -69,6 +75,9 @@ export const VehiclePage = () => {
     {
       key: 'estado',
       label: 'Vehículo',
+      filterValue: (row) => estaActivo(row.estado) ? 'Activo' : 'Inactivo',
+      filterOptions: ['Activo', 'Inactivo'],
+      sortValue: (row) => Number(estaActivo(row.estado)),
       render: (fila) => (
         <span className={`badge ${estaActivo(fila.estado) ? 'text-bg-success' : 'text-bg-secondary'}`}>
           {estaActivo(fila.estado) ? 'Activo' : 'Inactivo'}
@@ -78,6 +87,8 @@ export const VehiclePage = () => {
     {
       key: 'presencia',
       label: 'Ubicación',
+      filterValue: (row) => filaPresente(row) ? 'Dentro' : 'Fuera',
+      filterOptions: ['Dentro', 'Fuera'],
       render: (fila) => (
         <span className={`badge ${fila.esta_adentro ? 'text-bg-warning' : 'text-bg-light border'}`}>
           {fila.esta_adentro ? 'Dentro del establecimiento' : 'Fuera del establecimiento'}
@@ -87,6 +98,8 @@ export const VehiclePage = () => {
     {
       key: 'estado_cupo',
       label: 'Cupo',
+      filterValue: (row) => cupoActivo(row.estado_cupo) ? 'Activo' : 'Inactivo',
+      filterOptions: ['Activo', 'Inactivo'],
       render: (fila) => (
         <span className={`badge ${cupoActivo(fila.estado_cupo) ? 'text-bg-success' : 'text-bg-secondary'}`}>
           {cupoActivo(fila.estado_cupo) ? 'Activo' : (fila.estado_cupo || 'Sin asignar')}
@@ -96,6 +109,8 @@ export const VehiclePage = () => {
     {
       key: 'acciones',
       label: 'Acciones',
+      filterable: false,
+      sortable: false,
       render: (fila) => (
         <div className="d-flex gap-2">
           <Link className="btn btn-sm btn-outline-secondary" to={`/vehiculos/${fila.id}`}>
@@ -138,6 +153,7 @@ export const VehiclePage = () => {
         actions={acciones}
         empty="Aún no tiene vehículos matriculados. Use «Registrar vehículo» para crear el primero."
       />
+      {puedeGestionar && <p className="small text-muted mt-2 mb-0">Selecciona un solo vehículo activo para solicitar o conservar un cupo; al cambiar la selección, el administrador deberá aprobar nuevamente el cupo.</p>}
     </section>
   );
 };

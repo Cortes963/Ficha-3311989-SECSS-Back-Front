@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.widget.Button
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
@@ -270,13 +272,33 @@ class QuotaActivity : ComponentActivity() {
         )
         val search = input("Buscar por nombre, documento o placa/marco…")
         root.addView(search)
+        fun spinner(labelText: String, options: List<String>): Spinner {
+            root.addView(label(labelText))
+            return Spinner(this).apply {
+                adapter = ArrayAdapter(this@QuotaActivity, android.R.layout.simple_spinner_dropdown_item, options)
+                root.addView(this)
+            }
+        }
+        val statusSpinner = spinner("Estado del cupo", listOf("Todos", "Activo", "Inactivo"))
+        val types = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optString("tipo_vehiculo")?.takeIf { value -> value.isNotBlank() && value != "null" } }.distinct().sorted()
+        val typeSpinner = spinner("Tipo de vehículo", listOf("Todos") + types)
+        val fichas = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optString("ficha")?.takeIf { value -> value.isNotBlank() && value != "null" } }.distinct().sorted()
+        val fichaSpinner = spinner("Ficha", listOf("Todas") + fichas)
+        val sortSpinner = spinner("Ordenar", listOf("Más recientes", "Usuario A-Z", "Ficha A-Z"))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list, LinearLayout.LayoutParams(-1, -2))
         val fill: () -> Unit = {
             list.removeAllViews()
             val query = search.text.toString().trim().lowercase()
             var shown = 0
-            for (index in 0 until rows.length()) {
+            val orderedIndices = (0 until rows.length()).toList().let { indices ->
+                when (sortSpinner.selectedItemPosition) {
+                    1 -> indices.sortedBy { rows.optJSONObject(it)?.str("usuario", "")?.lowercase().orEmpty() }
+                    2 -> indices.sortedBy { rows.optJSONObject(it)?.str("ficha", "")?.lowercase().orEmpty() }
+                    else -> indices
+                }
+            }
+            for (index in orderedIndices) {
                 val row = rows.optJSONObject(index) ?: continue
                 val haystack = listOf(
                     row.str("usuario", ""),
@@ -285,10 +307,14 @@ class QuotaActivity : ComponentActivity() {
                     row.str("identificador_vehiculo", "")
                 ).joinToString(" ").lowercase()
                 if (query.isNotEmpty() && !haystack.contains(query)) continue
+                val active = row.optInt("estado") == 1
+                if (statusSpinner.selectedItemPosition == 1 && !active) continue
+                if (statusSpinner.selectedItemPosition == 2 && active) continue
+                if (typeSpinner.selectedItemPosition > 0 && row.str("tipo_vehiculo") != typeSpinner.selectedItem.toString()) continue
+                if (fichaSpinner.selectedItemPosition > 0 && row.str("ficha") != fichaSpinner.selectedItem.toString()) continue
                 shown++
                 val userId = row.optInt("id_usuario")
                 val vehicleId = row.optInt("id_vehiculo")
-                val active = row.optInt("estado") == 1
                 val card = newCard(list)
                 card.addView(label("${row.str("usuario", "Sin nombre")} · ${if (active) "ACTIVO" else "INACTIVO"}").apply {
                     setTypeface(null, Typeface.BOLD)
@@ -308,6 +334,12 @@ class QuotaActivity : ComponentActivity() {
             if (shown == 0) list.addView(label("No hay coincidencias."))
         }
         search.onTextChanged(fill)
+        listOf(statusSpinner, typeSpinner, fichaSpinner, sortSpinner).forEach { spinner ->
+            spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) = fill()
+            }
+        }
         fill()
         if (result.total > rows.length()) {
             root.addView(label("Se muestran los primeros ${rows.length()} cupos; usa el buscador para acotar."))

@@ -93,7 +93,7 @@ class LoginActivity : ComponentActivity() {
         })
         documentField = UiComponents.input(this, "Número de documento").apply { inputType = 2 }
         loginCard.addView(documentField)
-        passwordField = UiComponents.input(this, "Contraseña").apply { inputType = 129 }
+        passwordField = UiComponents.input(this, "Contraseña", uppercase = false).apply { inputType = 129 }
         loginCard.addView(passwordField)
         loginButton = UiComponents.button(this, "Ingresar")
         loginCard.addView(loginButton)

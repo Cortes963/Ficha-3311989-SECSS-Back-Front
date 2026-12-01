@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.text.InputFilter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -52,8 +53,9 @@ internal object UiComponents {
         setPadding(0, dp(activity, 6), 0, dp(activity, 6))
     }
 
-    fun input(activity: Activity, hintText: String) = EditText(activity).apply {
+    fun input(activity: Activity, hintText: String, uppercase: Boolean = true) = EditText(activity).apply {
         setSingleLine(true)
+        if (uppercase) filters = filters + InputFilter.AllCaps()
         textSize = 16f
         hint = hintText
         setTextColor(Color.rgb(33, 37, 41))
@@ -72,6 +74,9 @@ internal object UiComponents {
             setMargins(0, dp(activity, 8), 0, dp(activity, 4))
         }
     }
+
+    fun button(activity: Activity, text: String, onClick: () -> Unit) =
+        button(activity, text).apply { setOnClickListener { onClick() } }
 
     fun rounded(activity: Activity, color: Int, stroke: Int) = GradientDrawable().apply {
         setColor(color)

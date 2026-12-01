@@ -8,6 +8,25 @@ export const ROLES = Object.freeze({ ADMIN: 'ADMINISTRADOR', JEFE: 'JEFE_SEGURID
 export const PQRS = Object.freeze({ RADICADO: 1, EN_TRAMITE: 2, RESUELTO: 3, CERRADO: 4 });
 export const EDIT_WINDOW_MINUTES = Number(process.env.EDIT_WINDOW_MINUTES || 5);
 
+const TEXT_PRESERVATION_KEYS = /(password|contrasena|token|cuerpo|descripcion|description|contenido|observacion|comentario|ruta|path|url|archivo|filename|base64)/i;
+
+/** Normaliza textos breves antes de persistirlos sin alterar credenciales ni texto libre extenso. */
+export function normalizeTextFields(value, key = '') {
+  if (typeof value === 'string') {
+    if (TEXT_PRESERVATION_KEYS.test(key) || /^(imagen|image)_/i.test(key)) return value;
+    const compact = value.trim().replace(/\s+/gu, ' ');
+    return /(correo|email)/i.test(key) ? compact.toLocaleLowerCase('es-CO') : compact.toLocaleUpperCase('es-CO');
+  }
+  if (Array.isArray(value)) return value.map((item) => normalizeTextFields(item, key));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([childKey, childValue]) => [
+      childKey,
+      normalizeTextFields(childValue, childKey)
+    ]));
+  }
+  return value;
+}
+
 export function assertEditableWithinWindow(value, resource) {
   const createdAt = new Date(value);
   if (Number.isNaN(createdAt.getTime())) {
@@ -33,6 +52,17 @@ export function required(body, fields) {
   const value = body ?? {};
   for (const field of fields) if (value[field] === undefined || value[field] === null || value[field] === '') throw Object.assign(new Error(`Falta el campo obligatorio: ${field}.`), { status: 400 });
 }
+const MOTORCYCLE_PLATE_PATTERN = /^[A-Z]{3}\d{2}[A-Z]?$/;
+export function normalizeMotorcyclePlate(value) {
+  const plate = String(value ?? '').trim().toUpperCase();
+  if (!MOTORCYCLE_PLATE_PATTERN.test(plate)) {
+    throw Object.assign(
+      new Error('placa debe tener un formato válido: tres letras y dos dígitos, con una letra final solo si la serie lo requiere (ejemplos: ABC12 o ABC12D).'),
+      { status: 400 }
+    );
+  }
+  return plate;
+}
 export function validateMotorcycleSpecifications(payload) {
   const result = {};
   const currentYear = new Date().getFullYear();
@@ -55,11 +85,12 @@ export function validateMotorcycleSpecifications(payload) {
   return result;
 }
 export function validateBicycleClass(value) {
-  const allowed = ['Montaña', 'Ruta', 'Urbana', 'Electrica'];
-  if (typeof value !== 'string' || !allowed.includes(value)) {
-    throw Object.assign(new Error(`clase_bicicleta debe ser una de: ${allowed.join(', ')}.`), { status: 400 });
+  const normalized = typeof value === 'string' ? value.trim().replace(/\s+/gu, ' ').toLocaleUpperCase('es-CO') : '';
+  const allowed = ['MONTAÑA', 'RUTA', 'URBANA', 'ELECTRICA'];
+  if (!allowed.includes(normalized)) {
+    throw Object.assign(new Error(`clase_bicicleta debe ser una de: Montaña, Ruta, Urbana, Electrica.`), { status: 400 });
   }
-  return value;
+  return normalized;
 }
 export function validatePassword(value) {
   if (typeof value !== 'string' || value.length < 8 || !/[A-Z]/.test(value) || !/\d/.test(value) || !/[^A-Za-z0-9]/.test(value)) {

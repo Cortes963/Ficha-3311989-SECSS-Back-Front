@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.text.Editable
+import android.text.InputFilter
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.View
@@ -342,6 +343,8 @@ class EntriesActivity : ComponentActivity() {
                 setOnClickListener { showGuestForm() }
             })
         }
+        val search = input("Buscar persona, documento, placa/marco o celador")
+        root.addView(search)
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         root.addView(filters, LinearLayout.LayoutParams(-1, -2))
         listOf("Todos" to "", "Dentro" to "DENTRO", "Fuera" to "FUERA").forEach { (name, value) ->
@@ -358,8 +361,19 @@ class EntriesActivity : ComponentActivity() {
         } else if (result.total > rows.length()) {
             root.addView(label("Mostrando los ${rows.length()} más recientes."))
         }
-        for (index in 0 until rows.length()) {
-            val item = rows.optJSONObject(index) ?: continue
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(list, LinearLayout.LayoutParams(-1, -2))
+        val fill = {
+            list.removeAllViews()
+            val query = search.text.toString().trim().lowercase()
+            val matches = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { item ->
+                val inside = item.isNull("fecha_hora_salida")
+                val statusMatches = entriesFilter.isBlank() || (entriesFilter == "DENTRO") == inside
+                val haystack = listOf(item.str("persona", ""), item.str("documento", ""), item.str("tipo_vehiculo", ""), item.str("identificador_vehiculo", ""), item.str("celador_ingreso", "")).joinToString(" ").lowercase()
+                statusMatches && (query.isBlank() || haystack.contains(query))
+            }
+            if (matches.isEmpty() && rows.length() > 0) list.addView(label("No hay coincidencias para esos filtros."))
+            matches.forEach { item ->
             val inside = item.isNull("fecha_hora_salida")
             val entryId = item.optInt("id")
             val card = newCard()
@@ -376,7 +390,15 @@ class EntriesActivity : ComponentActivity() {
             if (role == "CELADOR" && inside) {
                 card.addView(button("Registrar salida").apply { setOnClickListener { confirmExit(entryId) } })
             }
+            list.addView(card)
+            }
         }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = fill()
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        fill()
         backButton("Volver al menú SECSS") { showHome() }
     }
 
@@ -464,7 +486,7 @@ class EntriesActivity : ComponentActivity() {
         root.addView(make)
         val color = input("Color")
         root.addView(color)
-        val plate = input("Placa · ejemplo ABC12G").apply {
+        val plate = input("Placa · ABC12 o ABC12D").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
         }
         root.addView(plate)
@@ -474,7 +496,7 @@ class EntriesActivity : ComponentActivity() {
         root.addView(year)
         val frame = input("Número de marco (mínimo 5 caracteres)")
         root.addView(frame)
-        val bikeClass = spinnerOf("Montaña", "Ruta", "Urbana", "Electrica")
+        val bikeClass = spinnerOf("MONTAÑA", "RUTA", "URBANA", "ELECTRICA")
         root.addView(bikeClass)
 
         val updateFields: () -> Unit = {
@@ -540,7 +562,7 @@ class EntriesActivity : ComponentActivity() {
             if (type == "MOTO") {
                 val plateValue = plate.text.toString().trim().uppercase()
                 if (!MotorcyclePlate.isValid(plateValue)) {
-                    toast("Revisa la placa (ejemplo ABC12G).")
+                    toast("Formato: tres letras, dos dígitos y una letra final opcional (ABC12 o ABC12D).")
                     return@setOnClickListener
                 }
                 val displacement = cylinderCapacity.text.toString().trim().toIntOrNull()
@@ -585,6 +607,7 @@ class EntriesActivity : ComponentActivity() {
     }
 
     private fun input(hintText: String) = EditText(this).apply {
+        if (!hintText.contains("correo", ignoreCase = true)) filters = filters + InputFilter.AllCaps()
         setSingleLine(true)
         textSize = 16f
         hint = hintText

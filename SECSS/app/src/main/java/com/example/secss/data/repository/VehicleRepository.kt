@@ -52,6 +52,16 @@ class VehicleRepository(private val apiService: SecssApiService) {
         )
     }
 
+    fun updateVehicleState(id: Int, estado: Int, token: String, callback: RepositoryCallback<String>) {
+        apiService.request(
+            method = "PATCH",
+            path = "/vehicle/$id/estado",
+            body = JSONObject().put("estado", estado),
+            token = token,
+            callback = messageCallback("Vehículo actualizado.", callback)
+        )
+    }
+
     private fun messageCallback(
         defaultMessage: String,
         callback: RepositoryCallback<String>

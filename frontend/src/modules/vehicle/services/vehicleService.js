@@ -22,7 +22,7 @@ export const TIPOS_VEHICULO = ['MOTO', 'BICICLETA'];
 
 export const ETIQUETA_TIPO = { MOTO: 'Motocicleta', BICICLETA: 'Bicicleta' };
 
-export const CLASES_BICICLETA = ['Montaña', 'Ruta', 'Urbana', 'Electrica'];
+export const CLASES_BICICLETA = ['MONTAÑA', 'RUTA', 'URBANA', 'ELECTRICA'];
 
 /** Campos que viven en la tabla hija de cada tipo de vehículo. */
 export const CAMPOS_DETALLE = {

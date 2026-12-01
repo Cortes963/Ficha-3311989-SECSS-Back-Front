@@ -6,6 +6,7 @@
         android:label="SECSS"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
+        <activity android:name=".ui.UserActivity" android:exported="false" />
         <activity android:name=".ui.EntriesActivity" android:exported="false" />
         <activity android:name=".ui.QuotaActivity" android:exported="false" />
         <activity android:name=".ui.pqrs.PqrsListActivity" android:exported="false" />

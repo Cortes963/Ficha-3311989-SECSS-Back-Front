@@ -3,12 +3,12 @@ import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import db from '../db.js';
-import { ROLES, error, required, validatePassword } from '../lib.js';
+import { ROLES, error, normalizeTextFields, required, validatePassword } from '../lib.js';
 import { removeUploadedFile, saveUploadedFile } from '../services/fileStorage.service.js';
 
 export async function storeAuthLogin(req, res) {
   try {
-    const body = req.body ?? {};
+    const body = normalizeTextFields(req.body ?? {});
     required(body, ['numero_documento', 'password']);
     if (typeof body.numero_documento !== 'string' || typeof body.password !== 'string') {
       throw Object.assign(new Error('numero_documento y password deben ser texto.'), { status: 400 });
@@ -48,7 +48,7 @@ export async function storeAuthRegister(req, res) {
   const connection = await db.getConnection();
   const uploaded = [];
   try {
-    const body = req.body ?? {};
+    const body = normalizeTextFields(req.body ?? {});
     required(body, ['tipo_documento','numero_documento','primer_nombre','primer_apellido','n_celular','correo','password','nombre_rol']);
     const { tipo_documento,numero_documento,primer_nombre,segundo_nombre=null,primer_apellido,segundo_apellido=null,n_celular,correo,password,nombre_rol } = body;
     const detalle_aprendiz = body.detalle_aprendiz && typeof body.detalle_aprendiz === 'object' && !Array.isArray(body.detalle_aprendiz)

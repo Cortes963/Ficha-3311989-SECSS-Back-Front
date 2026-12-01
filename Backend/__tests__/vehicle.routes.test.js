@@ -172,7 +172,7 @@ describe('POST /vehicle', () => {
     expect(conn.commit).not.toHaveBeenCalled();
     expect(conn.release).toHaveBeenCalled();
   });
-  test.each(['AB123D', 'ABCD12', 'ABC1DD', 'ABC12-'])('placa inválida (%s) → 400', async (placa) => {
+  test.each(['AB123D', 'ABCD12', 'ABC1DD', 'ABC12-', 'ABC123'])('placa inválida (%s) → 400', async (placa) => {
     const res = await post({ ...moto, placa });
     expect(res.status).toBe(400);
     expect(res.body.mensaje).toMatch(/placa.*formato válido/);
@@ -290,12 +290,12 @@ describe('PATCH /vehicle/:id', () => {
   });
   test('placa se normaliza al actualizar y valores inválidos se rechazan antes de transacción', async () => {
     dueno('MOTO');
-    expect((await patch({ placa: 'abc12d' })).status).toBe(200);
-    expect(conn.query.mock.calls.find(([sql]) => sql.startsWith('UPDATE detalle_moto'))[1][0]).toBe('ABC12D');
+    expect((await patch({ placa: 'abc12' })).status).toBe(200);
+    expect(conn.query.mock.calls.find(([sql]) => sql.startsWith('UPDATE detalle_moto'))[1][0]).toBe('ABC12');
 
     dueno('MOTO');
     conn.beginTransaction.mockClear();
-    const invalid = await patch({ placa: 'AB123D' });
+    const invalid = await patch({ placa: 'ABC123' });
     expect(invalid.status).toBe(400);
     expect(conn.beginTransaction).not.toHaveBeenCalled();
   });

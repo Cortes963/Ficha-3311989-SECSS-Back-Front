@@ -1,5 +1,5 @@
 import db from '../db.js';
-import { actorId, error, integer, page, required, ROLES, validateBicycleClass, validateMotorcycleSpecifications } from '../lib.js';
+import { actorId, error, integer, normalizeMotorcyclePlate, normalizeTextFields, page, required, ROLES, validateBicycleClass, validateMotorcycleSpecifications } from '../lib.js';
 import { createUserWithAccount, assignRole } from '../services/user.service.js';
 import { saveUploadedFile, removeUploadedFile } from '../services/fileStorage.service.js';
 
@@ -163,7 +163,7 @@ export async function storeGuestInputOutput(req, res) {
   const connection = await db.getConnection();
   const uploaded = [];
   try {
-    const body = req.body ?? {};
+    const body = normalizeTextFields(req.body ?? {});
     required(body, ['tipo_vehiculo','marca','color']);
     const hasExistingUser = body.id_usuario !== undefined && body.id_usuario !== null && body.id_usuario !== '';
     if (!hasExistingUser) required(body, ['tipo_documento','numero_documento','primer_nombre','primer_apellido','n_celular','correo']);
@@ -178,10 +178,7 @@ export async function storeGuestInputOutput(req, res) {
       : ['numero_marco', 'clase_bicicleta'];
     required(body, detailFields);
     if (type === 'MOTO') {
-      const plate = String(body.placa).trim().toUpperCase();
-      if (!/^[A-Z]{3}\d{2}[A-Z0-9]$/.test(plate)) {
-        throw Object.assign(new Error('placa debe tener un formato válido (ejemplo: ABC12D).'), { status: 400 });
-      }
+      body.placa = normalizeMotorcyclePlate(body.placa);
       Object.assign(body, validateMotorcycleSpecifications(body));
     } else {
       if (String(body.numero_marco).trim().length < 5) {

@@ -310,7 +310,7 @@ describe('POST /input_output/invitado (alta de invitado + vehículo + entrada)',
     expect(conn.beginTransaction).not.toHaveBeenCalled();
   });
   test('placa con formato inválido → 400', async () => {
-    const res = await post({ ...vehiculo, ...persona, placa: 'placa falsa' });
+    const res = await post({ ...vehiculo, ...persona, placa: 'ABC123' });
     expect(res.status).toBe(400);
     expect(res.body.mensaje).toContain('placa');
     expect(conn.beginTransaction).not.toHaveBeenCalled();

@@ -1,12 +1,14 @@
 package com.example.secss.data.remote
 
 import android.os.Build
+import com.example.secss.BuildConfig
 
-/** Puertos de desarrollo usados por el backend local y por adb reverse. */
+/** Dirección del backend local; en teléfonos físicos se puede configurar con -PsecssApiHost. */
 object BackendAddress {
     private const val PORT = 4000
 
     private fun host(): String {
+        BuildConfig.SECSS_API_HOST.trim().takeIf { it.isNotEmpty() }?.let { return it }
         val emulator = Build.FINGERPRINT.startsWith("generic") ||
             Build.MODEL.contains("Emulator") ||
             Build.HARDWARE.contains("ranchu")

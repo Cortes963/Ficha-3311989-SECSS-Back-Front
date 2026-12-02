@@ -5,6 +5,7 @@ import { DataTable } from '@/components/ui/DataTable';
 import { useAuth } from '@/modules/auth/context/AuthContext';
 
 const fullName = (row) => [row.primer_nombre, row.segundo_nombre, row.primer_apellido, row.segundo_apellido].filter(Boolean).join(' ');
+const allAssignedRoles = (row) => [...new Set([...(row.roles || []), ...(row.roles_asignados || [])])];
 
 const roleBadgeClass = (role) => {
   switch (role) {
@@ -38,13 +39,17 @@ export const DirectoryPage = ({ title, role, allowDetail = true, canDisable = fa
   const columns = [
     { key: 'numero_documento', label: 'Documento' },
     { key: 'nombre', label: 'Nombre', render: (row) => <div className="d-flex align-items-center gap-2"><i className="bi bi-person-circle text-secondary fs-4"></i><span>{fullName(row)}</span></div> },
-    { key: 'roles', label: 'Rol(es)', render: (row) => (row.roles || []).length
-      ? <div className="d-flex flex-wrap gap-1">{row.roles.map((r) => <span key={r} className={`badge rounded-pill fw-semibold ${roleBadgeClass(r)}`}>{r}</span>)}</div>
+    { key: 'roles', label: 'Rol(es)', filterValue: (row) => allAssignedRoles(row).length ? allAssignedRoles(row) : 'SIN_ROL', filterOptions: [
+      { value: 'ADMINISTRADOR', label: 'Administrador' }, { value: 'JEFE_SEGURIDAD', label: 'Jefe de seguridad' },
+      { value: 'CELADOR', label: 'Celador' }, { value: 'APRENDIZ', label: 'Aprendiz' }, { value: 'INVITADO', label: 'Invitado' },
+      { value: 'SIN_ROL', label: 'Sin rol asignado' }
+    ], render: (row) => allAssignedRoles(row).length
+      ? <div className="d-flex flex-wrap gap-1">{allAssignedRoles(row).map((r) => <span key={r} className={`badge rounded-pill fw-semibold ${roleBadgeClass(r)}`}>{r}{row.roles?.includes(r) ? '' : ' (inactivo)'}</span>)}</div>
       : <span className="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Sin rol activo</span> },
   ];
   if (role === 'APRENDIZ') columns.push({ key: 'ficha', label: 'Ficha' }, { key: 'fecha_vinculacion', label: 'Vinculación', render: (row) => formatDate(row.fecha_vinculacion) }, { key: 'fecha_terminacion', label: 'Terminación', render: (row) => formatDate(row.fecha_terminacion) });
-  columns.push({ key: 'estado', label: 'Estado', render: (row) => <span className="d-flex align-items-center gap-2"><i className={`bi bi-circle-fill ${row.estado ? 'text-success' : 'text-danger'}`} style={{ fontSize: '0.5rem' }}></i>{row.estado ? 'Activo' : 'Inactivo'}</span> });
-  if (allowDetail || canDisable) columns.push({ key: 'actions', label: 'Acciones', render: (row) => <div className="d-flex gap-2">{allowDetail && <Link className="btn btn-sm btn-primary rounded-2" to={`${detailPath}/${row.id}`}>Consultar</Link>}{canDisable && hasRole(disableRoles) && <button className={`btn btn-sm ${row.estado ? 'btn-outline-danger' : 'btn-outline-success'}`} onClick={() => changeState(row)}>{row.estado ? 'Deshabilitar' : 'Habilitar'}</button>}</div> });
+  columns.push({ key: 'estado', label: 'Estado', filterValue: (row) => Number(row.estado) === 1 ? 'Activo' : 'Inactivo', filterOptions: ['Activo', 'Inactivo'], sortValue: (row) => Number(row.estado), render: (row) => <span className="d-flex align-items-center gap-2"><i className={`bi bi-circle-fill ${row.estado ? 'text-success' : 'text-danger'}`} style={{ fontSize: '0.5rem' }}></i>{row.estado ? 'Activo' : 'Inactivo'}</span> });
+  if (allowDetail || canDisable) columns.push({ key: 'actions', label: 'Acciones', filterable: false, sortable: false, render: (row) => <div className="d-flex gap-2">{allowDetail && <Link className="btn btn-sm btn-primary rounded-2" to={`${detailPath}/${row.id}`}>Consultar</Link>}{canDisable && hasRole(disableRoles) && <button className={`btn btn-sm ${row.estado ? 'btn-outline-danger' : 'btn-outline-success'}`} onClick={() => changeState(row)}>{row.estado ? 'Deshabilitar' : 'Habilitar'}</button>}</div> });
   const actions = createPath && hasRole(createRoles) ? <Link className="btn btn-primary" to={createPath}>Registrar</Link> : null;
   return <><DataTable title={title} columns={columns} rows={rows} actions={actions} /><div className="small text-danger mt-2">{error}</div></>;
 };

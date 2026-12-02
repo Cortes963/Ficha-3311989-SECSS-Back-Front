@@ -1,5 +1,4 @@
 // Pruebas de caja negra del módulo core: salud del servicio y gestión de centros.
-/* global describe, it, beforeEach, afterEach, cy, expect, Cypress */
 import { esperarError, esperarOk, unico } from '../support/helpers';
 
 const SIN_PERMISO = 'No tiene permisos para esta operación.';

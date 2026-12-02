@@ -376,7 +376,7 @@ class EntriesActivity : ComponentActivity() {
             matches.forEach { item ->
             val inside = item.isNull("fecha_hora_salida")
             val entryId = item.optInt("id")
-            val card = newCard()
+            val card = newCard(list)
             card.addView(label("${item.str("persona")} · ${if (inside) "DENTRO" else "FUERA"}").apply {
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(if (inside) stateColor(true) else Color.rgb(90, 98, 104))
@@ -390,7 +390,6 @@ class EntriesActivity : ComponentActivity() {
             if (role == "CELADOR" && inside) {
                 card.addView(button("Registrar salida").apply { setOnClickListener { confirmExit(entryId) } })
             }
-            list.addView(card)
             }
         }
         search.addTextChangedListener(object : TextWatcher {

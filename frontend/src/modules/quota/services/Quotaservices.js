@@ -11,7 +11,7 @@ import { apiClient } from '@/services/apiClient';
 
 // Lista todos los cupos (tabla auth_vehiculo completa, sin filtros por ahora).
 export const listarCupos = async () => {
-  const { datos } = await apiClient.get('/quota');
+  const { datos } = await apiClient.get('/quota?limite=100');
   return datos;
 };
 

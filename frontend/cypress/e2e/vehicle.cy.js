@@ -243,15 +243,15 @@ describe('HU-VH-01 · Registrar vehículo', () => {
       enviar();
       cy.contains('La marca es obligatoria.').should('be.visible');
       cy.contains('El color es obligatorio.').should('be.visible');
-      cy.contains('Formato de placa inválido (ejemplo: ABC12G).').should('be.visible');
+      cy.contains('Formato inválido: tres letras, dos dígitos y, si la serie lo requiere, una letra final (ABC12 o ABC12D).').should('be.visible');
       cy.get('@crear.all').should('have.length', 0);
     });
 
-    ['AB12C', 'ABCD1E', '12ABCD'].forEach((placa) => it(`CP-UI-VH-04: placa "${placa}" con formato inválido se rechaza`, () => {
+    ['AB12C', 'ABCD1E', '12ABCD', 'ABC123'].forEach((placa) => it(`CP-UI-VH-04: placa "${placa}" con formato inválido se rechaza`, () => {
       cy.intercept('POST', '**/api/vehicle').as('crear');
       rellenarMoto({ placa });
       enviar();
-      cy.contains('Formato de placa inválido').should('be.visible');
+      cy.contains('Formato inválido: tres letras, dos dígitos y, si la serie lo requiere, una letra final (ABC12 o ABC12D).').should('be.visible');
       cy.get('@crear.all').should('have.length', 0);
     }));
 
@@ -692,7 +692,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
         cy.visit(`/vehiculos/${id}/editar`);
         cy.get('#placa').clear().type('AB123D');
         cy.contains('button', 'Guardar cambios').click();
-        cy.contains('Formato de placa inválido').should('be.visible');
+        cy.contains('Formato inválido: tres letras, dos dígitos y, si la serie lo requiere, una letra final (ABC12 o ABC12D).').should('be.visible');
         cy.get('@editar.all').should('have.length', 0);
       });
     });

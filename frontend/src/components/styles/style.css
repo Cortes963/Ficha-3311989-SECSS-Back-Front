@@ -47,6 +47,11 @@ body {
   background-color: #f4f6f7; /* Fondo gris claro industrial */
 }
 
+/* Presenta en mayúsculas los campos breves; las áreas de texto libre conservan su escritura. */
+input[type="text"], input[type="tel"], input[type="search"], select {
+  text-transform: uppercase;
+}
+
 /* ======================================================
     LOGIN PAGE
    ====================================================== */

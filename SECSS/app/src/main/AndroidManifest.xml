@@ -6,10 +6,6 @@
         android:label="SECSS"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
-<<<<<<< HEAD
-        <activity
-            android:name=".ui.MainActivity"
-=======
         <activity android:name=".ui.UserActivity" android:exported="false" />
         <activity android:name=".ui.EntriesActivity" android:exported="false" />
         <activity android:name=".ui.QuotaActivity" android:exported="false" />
@@ -33,7 +29,6 @@
             android:exported="false" />
         <activity
             android:name=".ui.LoginActivity"
->>>>>>> ad1521a5686839b1b313650d4ffd2fda4c649992
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true">
             <intent-filter>

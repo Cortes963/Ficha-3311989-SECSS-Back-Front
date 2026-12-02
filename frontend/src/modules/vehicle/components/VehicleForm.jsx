@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { storageUrl } from '@/utils/media';
+import { isValidMotorcyclePlate, MOTORCYCLE_PLATE_FORMAT_MESSAGE, normalizeMotorcyclePlate } from '@/utils/motorcyclePlate';
 import {
   CAMPOS_IMAGEN,
   CLASES_BICICLETA,
@@ -101,8 +102,8 @@ export const VehicleForm = ({
     if (!campos.color.trim()) nuevos.color = 'El color es obligatorio.';
 
     if (esMoto) {
-      if (!/^[A-Z]{3}\d{2}[A-Z0-9]$/.test(campos.placa.trim().toUpperCase())) {
-        nuevos.placa = 'Formato de placa inválido (ejemplo: ABC12G).';
+      if (!isValidMotorcyclePlate(campos.placa)) {
+        nuevos.placa = MOTORCYCLE_PLATE_FORMAT_MESSAGE;
       }
       const cilindraje = Number(campos.cilindraje);
       if (!Number.isInteger(cilindraje) || cilindraje < 50 || cilindraje > 2000) {
@@ -129,7 +130,7 @@ export const VehicleForm = ({
 
     const detalles = esMoto
       ? {
-          placa: campos.placa.trim().toUpperCase(),
+          placa: normalizeMotorcyclePlate(campos.placa),
           cilindraje: Number(campos.cilindraje),
           modelo: Number(campos.modelo)
         }
@@ -201,7 +202,7 @@ export const VehicleForm = ({
           <div className="row g-3">
             <div className="col-md-4">
               <label className="form-label small fw-bold" htmlFor="placa">Placa</label>
-              <input id="placa" name="placa" className={`${claseInput('placa')} text-uppercase`} value={campos.placa} onChange={cambiar} disabled={readOnly} maxLength={6} placeholder="ABC12G" />
+              <input id="placa" name="placa" className={`${claseInput('placa')} text-uppercase`} value={campos.placa} onChange={cambiar} disabled={readOnly} maxLength={6} placeholder="ABC12 o ABC12D" />
               <div className="invalid-feedback">{errores.placa}</div>
             </div>
             <div className="col-md-4">

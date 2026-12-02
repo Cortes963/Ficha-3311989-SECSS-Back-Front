@@ -122,16 +122,19 @@ export async function updateQuotaState(req,res){try{
     // 1) Primero se actualiza el cupo indicado (y se audita al administrador). Si no existe se responde 404
     //    sin haber tocado ningún otro cupo del usuario.
     const [r]=await db.query(
-      'UPDATE auth_vehiculo SET estado=?,id_usuario_administrador=? WHERE id_usuario=? AND id_vehiculo=?',
-      [estado,actorId(req),user,vehicle]
+      `UPDATE auth_vehiculo av JOIN vehiculo v ON v.id=av.id_vehiculo
+       SET av.estado=?,av.id_usuario_administrador=?
+       WHERE av.id_usuario=? AND av.id_vehiculo=? AND (?=0 OR v.estado=1)`,
+      [estado,actorId(req),user,vehicle,estado]
     );
     if(!r.affectedRows) {
       const [rows]=await db.query(
-        'SELECT 1 FROM auth_vehiculo WHERE id_usuario=? AND id_vehiculo=?',
+        `SELECT v.estado FROM auth_vehiculo av JOIN vehiculo v ON v.id=av.id_vehiculo
+         WHERE av.id_usuario=? AND av.id_vehiculo=?`,
         [user,vehicle]
       );
       if(!rows.length)return res.status(404).json({ok:false,mensaje:'Cupo no encontrado.'});
-      if(estado===1)return res.status(409).json({ok:false,mensaje:'El propietario debe activar este vehículo antes de aprobar el cupo.'});
+      if(estado===1 && Number(rows[0].estado)!==1)return res.status(409).json({ok:false,mensaje:'El propietario debe activar este vehículo antes de aprobar el cupo.'});
     }
     // 2) Regla "un solo cupo activo por usuario": solo cuando el cupo existe y se habilita, se deshabilitan los demás.
     if(estado===1)await db.query('UPDATE auth_vehiculo SET estado=0 WHERE id_usuario=? AND id_vehiculo<>? AND estado=1',[user,vehicle]);

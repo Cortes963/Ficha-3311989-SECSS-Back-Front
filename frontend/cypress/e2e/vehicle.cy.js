@@ -78,7 +78,10 @@ const nuevaBici = (u, cambios = {}) => {
 };
 /** Un ADMIN habilita el cupo del vehículo (los vehículos nuevos nacen con el cupo pendiente = 0). */
 const activarCupo = (u, idVehiculo) =>
-  cy.apiCall('admin', 'PATCH', `/quota/${u.id}/${idVehiculo}`, { body: { estado: 1 } }).then((r) => esperarOk(r));
+  como(u, 'PATCH', `/vehicle/${idVehiculo}/estado`, { body: { estado: 1 } })
+    .then((r) => esperarOk(r))
+    .then(() => cy.apiCall('admin', 'PATCH', `/quota/${u.id}/${idVehiculo}`, { body: { estado: 1 } }))
+    .then((r) => esperarOk(r));
 const verVehiculo = (u, id) => como(u, 'GET', `/vehicle/${id}`).then((r) => { esperarOk(r); return r.body.datos; });
 
 before(() => {
@@ -100,7 +103,7 @@ describe('HU-VH-01 · Registrar vehículo', () => {
         verVehiculo(duenio, r.body.id_vehiculo).then((v) => {
           expect(v.tipo_vehiculo).to.eq('MOTO');
           expect(v.marca).to.eq(datos.marca.toUpperCase());
-          expect(v.color).to.eq(datos.color);
+          expect(v.color).to.eq(datos.color.toUpperCase());
           expect(v.detalles).to.include({ placa: datos.placa });
           expect(String(v.detalles.cilindraje)).to.eq('150');
           expect(String(v.detalles.modelo)).to.eq('2022');
@@ -115,15 +118,15 @@ describe('HU-VH-01 · Registrar vehículo', () => {
         esperarOk(r, 201);
         verVehiculo(duenio, r.body.id_vehiculo).then((v) => {
           expect(v.tipo_vehiculo).to.eq('BICICLETA');
-          expect(v.detalles).to.deep.equal({ numero_marco: datos.numero_marco, clase_bicicleta: datos.clase_bicicleta });
+          expect(v.detalles).to.deep.equal({ numero_marco: datos.numero_marco, clase_bicicleta: datos.clase_bicicleta.toUpperCase() });
           expect(v.estado_cupo).to.eq(0);
         });
       });
     });
 
-    it('CP-VH-03: el tipo en minúsculas se normaliza a MAYÚSCULAS', () => {
-      nuevaMoto(duenio, { tipo_vehiculo: 'moto' }).then(({ id }) =>
-        verVehiculo(duenio, id).then((v) => expect(v.tipo_vehiculo).to.eq('MOTO')));
+    it('CP-VH-03: tipo, marca y color se normalizan a MAYÚSCULAS', () => {
+      nuevaMoto(duenio, { tipo_vehiculo: 'moto', marca: 'honda', color: 'rojo oscuro' }).then(({ id }) =>
+        verVehiculo(duenio, id).then((v) => expect(v).to.include({ tipo_vehiculo: 'MOTO', marca: 'HONDA', color: 'ROJO OSCURO' })));
     });
 
     it('CP-VH-04: MOTO con sus 5 soportes → 201 y las 5 imágenes quedan asociadas', () => {
@@ -543,7 +546,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
           esperarOk(r);
           expect(r.body.mensaje).to.eq('Vehículo actualizado; cupo pendiente de revisión.');
         });
-        verVehiculo(duenio, id).then((v) => expect(v).to.include({ marca: 'KAWASAKI', color: 'Negro' }));
+        verVehiculo(duenio, id).then((v) => expect(v).to.include({ marca: 'KAWASAKI', color: 'NEGRO' }));
       });
     });
 
@@ -581,7 +584,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
       nuevaBici(duenio).then(({ id }) => {
         const marco = `N${Date.now()}`;
         patch(duenio, id, { numero_marco: marco, clase_bicicleta: 'Ruta' }).then((r) => esperarOk(r));
-        verVehiculo(duenio, id).then((v) => expect(v.detalles).to.deep.equal({ numero_marco: marco, clase_bicicleta: 'Ruta' }));
+        verVehiculo(duenio, id).then((v) => expect(v.detalles).to.deep.equal({ numero_marco: marco, clase_bicicleta: 'RUTA' }));
       });
     });
 
@@ -590,7 +593,11 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
         activarCupo(duenio, id);
         verVehiculo(duenio, id).then((v) => expect(v.estado_cupo).to.eq(1));
         patch(duenio, id, { color: 'Gris' }).then((r) => esperarOk(r));
-        verVehiculo(duenio, id).then((v) => expect(v.estado_cupo).to.eq(0));
+        verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 0, estado_cupo: 0 }));
+        cy.apiCall('admin', 'PATCH', `/quota/${duenio.id}/${id}`, { body: { estado: 1 } })
+          .then((r) => esperarError(r, 409, 'El propietario debe activar este vehículo antes de aprobar el cupo.'));
+        activarCupo(duenio, id).then(() => verVehiculo(duenio, id)
+          .then((v) => expect(v).to.include({ estado: 1, estado_cupo: 1 })));
       });
     });
 
@@ -733,13 +740,13 @@ describe('HU-VH-04 · Activar o desactivar vehículo', () => {
   describe('API · PATCH /vehicle/:id/estado', () => {
     const cambiarEstado = (u, id, estado) => como(u, 'PATCH', `/vehicle/${id}/estado`, { body: { estado } });
 
-    it('CP-VH-39: cambia el estado del vehículo sin modificar la aprobación del cupo', () => {
+    it('CP-VH-39: desactivar revoca la aprobación y reactivar deja el cupo pendiente', () => {
       nuevaMoto(duenio).then(({ id }) => {
         activarCupo(duenio, id);
         cambiarEstado(duenio, id, 0).then((r) => { esperarOk(r); expect(r.body.mensaje).to.eq('Vehículo desactivado.'); });
-        verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 0, estado_cupo: 1 }));
+        verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 0, estado_cupo: 0 }));
         cambiarEstado(duenio, id, 1).then((r) => { esperarOk(r); expect(r.body.mensaje).to.eq('Vehículo activado.'); });
-        verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 1, estado_cupo: 1 }));
+        verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 1, estado_cupo: 0 }));
       });
     });
 
@@ -757,12 +764,12 @@ describe('HU-VH-04 · Activar o desactivar vehículo', () => {
   });
 
   describe('API · PATCH /vehicle/:id/inactivar (cupo)', () => {
-    it('CP-VH-42: desactiva únicamente el cupo; conserva el estado del vehículo', () => {
+    it('CP-VH-42: desactivar el cupo retira el vehículo de la selección activa', () => {
       nuevaMoto(duenio).then(({ id }) => {
         activarCupo(duenio, id);
         como(duenio, 'PATCH', `/vehicle/${id}/inactivar`).then((r) => {
           esperarOk(r);
-          verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 1, estado_cupo: 0 }));
+          verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 0, estado_cupo: 0 }));
         });
       });
     });
@@ -770,7 +777,7 @@ describe('HU-VH-04 · Activar o desactivar vehículo', () => {
 
   describe('Interfaz · acciones de /vehiculos', () => {
     it('CP-UI-VH-28: alterna estado con botones Activar/Desactivar y nunca muestra Eliminar', () => {
-      nuevaMoto(duenio).then(({ id, placa }) => {
+      nuevaMoto(duenio).then(({ id, placa }) => activarCupo(duenio, id).then(() => {
         cy.intercept('PATCH', `**/api/vehicle/${id}/estado`).as('cambiarEstado');
         uiLoginComo(duenio);
         cy.visit('/vehiculos');
@@ -785,7 +792,7 @@ describe('HU-VH-04 · Activar o desactivar vehículo', () => {
           cy.contains('button', 'Desactivar').should('be.visible');
           cy.contains('button', 'Eliminar').should('not.exist');
         });
-      });
+      }));
     });
   });
 });

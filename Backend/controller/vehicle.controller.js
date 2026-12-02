@@ -378,6 +378,7 @@ export async function updateVehicle(req, res) {
       }
     }
 
+    await connection.query('UPDATE vehiculo SET estado = 0 WHERE id = ?', [vehicleId]);
     await connection.query(
       'UPDATE auth_vehiculo SET estado = 0 WHERE id_usuario = ? AND id_vehiculo = ?',
       [ownerId, vehicleId]
@@ -409,6 +410,8 @@ export async function updateVehicleState(req, res) {
 
     await connection.beginTransaction();
     transactionStarted = true;
+    // Serializa las selecciones incluso si dos solicitudes activan vehículos distintos del mismo dueño.
+    await connection.query('SELECT id FROM usuario WHERE id = ? FOR UPDATE', [ownerId]);
     const [rows] = await connection.query(
       `SELECT v.estado FROM vehiculo v
        JOIN auth_vehiculo av ON av.id_vehiculo = v.id
@@ -431,6 +434,10 @@ export async function updateVehicleState(req, res) {
         await connection.query('UPDATE vehiculo SET estado = 1 WHERE id = ?', [vehicleId]);
       } else {
         await connection.query('UPDATE vehiculo SET estado = ? WHERE id = ?', [state, vehicleId]);
+        await connection.query(
+          'UPDATE auth_vehiculo SET estado = 0 WHERE id_usuario = ? AND id_vehiculo = ?',
+          [ownerId, vehicleId]
+        );
       }
     }
     await connection.commit();
@@ -447,7 +454,9 @@ export async function updateVehicleState(req, res) {
 export async function destroyVehicle(req, res) {
   try {
     const [result] = await db.query(
-      'UPDATE auth_vehiculo SET estado = 0 WHERE id_usuario = ? AND id_vehiculo = ? AND estado = 1',
+      `UPDATE auth_vehiculo av JOIN vehiculo v ON v.id = av.id_vehiculo
+       SET av.estado = 0, v.estado = 0
+       WHERE av.id_usuario = ? AND av.id_vehiculo = ? AND av.estado = 1`,
       [actorId(req), integer(req.params.id, 'id')]
     );
 

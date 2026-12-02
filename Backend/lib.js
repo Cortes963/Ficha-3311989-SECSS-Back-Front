@@ -8,7 +8,7 @@ export const ROLES = Object.freeze({ ADMIN: 'ADMINISTRADOR', JEFE: 'JEFE_SEGURID
 export const PQRS = Object.freeze({ RADICADO: 1, EN_TRAMITE: 2, RESUELTO: 3, CERRADO: 4 });
 export const EDIT_WINDOW_MINUTES = Number(process.env.EDIT_WINDOW_MINUTES || 5);
 
-const TEXT_PRESERVATION_KEYS = /(password|contrasena|token|cuerpo|descripcion|description|contenido|observacion|comentario|ruta|path|url|archivo|filename|base64|nombre_centro|primer_nombre|segundo_nombre|primer_apellido|segundo_apellido|marca|color|clase_bicicleta|tipoBicicleta)/i;
+const TEXT_PRESERVATION_KEYS = /(password|contrasena|token|cuerpo|ruta|path|url|archivo|filename|base64)/i;
 
 /** Normaliza textos breves antes de persistirlos sin alterar credenciales ni texto libre extenso. */
 export function normalizeTextFields(value, key = '') {
@@ -85,11 +85,14 @@ export function validateMotorcycleSpecifications(payload) {
   return result;
 }
 export function validateBicycleClass(value) {
-  const allowed = ['Montaña', 'Ruta', 'Urbana', 'Electrica'];
-  if (typeof value !== 'string' || value !== value.trim() || !allowed.includes(value)) {
+  const allowed = ['MONTAÑA', 'RUTA', 'URBANA', 'ELECTRICA'];
+  const normalized = typeof value === 'string'
+    ? value.trim().replace(/\s+/gu, ' ').toLocaleUpperCase('es-CO')
+    : '';
+  if (!allowed.includes(normalized)) {
     throw Object.assign(new Error(`clase_bicicleta debe ser una de: Montaña, Ruta, Urbana, Electrica.`), { status: 400 });
   }
-  return value;
+  return normalized;
 }
 export function validatePassword(value) {
   if (typeof value !== 'string' || value.length < 8 || !/[A-Z]/.test(value) || !/\d/.test(value) || !/[^A-Za-z0-9]/.test(value)) {

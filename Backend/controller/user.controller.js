@@ -192,7 +192,7 @@ export async function updateUser(req, res) {
   let connection;
   let transactionStarted = false;
   try {
-    const body = req.body ?? {};
+    const body = normalizeTextFields(req.body ?? {});
     if (req.user.roles.includes(ROLES.INVITADO)) {
       return res.status(403).json({ ok: false, mensaje: 'Los invitados no pueden editar su perfil.' });
     }

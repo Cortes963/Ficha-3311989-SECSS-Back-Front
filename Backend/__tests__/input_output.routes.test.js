@@ -381,7 +381,7 @@ describe('POST /input_output/invitado (alta de invitado + vehículo + entrada)',
     expect(res.status).toBe(201);
     expect(conn.query).toHaveBeenCalledWith(
       'INSERT INTO detalle_bicicleta (id_vehiculo,numero_marco,clase_bicicleta) VALUES (?,?,?)',
-      [80, 'GW12345', 'Montaña']
+      [80, 'GW12345', 'MONTAÑA']
     );
   });
   test('DEFECTO · expira_en enviado por el cliente se ignora', async () => {

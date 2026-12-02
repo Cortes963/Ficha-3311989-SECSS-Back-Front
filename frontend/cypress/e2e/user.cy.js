@@ -147,10 +147,10 @@ describe('user · API', () => {
 
   describe('PATCH /users/me (editar perfil)', () => {
     it('CP-US-20: el aprendiz actualiza su nombre → 200 y el cambio se ve en su perfil', () => {
-      const nuevo = `Editado${unico()}`;
+      const nuevo = `editado${unico()}`;
       const celular = `3${unico().slice(-9)}`;
       cy.apiCall('aprendizU', 'PATCH', '/users/me', { body: { primer_nombre: nuevo, n_celular: celular } }).then((r) => { esperarOk(r); expect(r.body.mensaje).to.eq('Perfil actualizado.'); });
-      cy.apiCall('aprendizU', 'GET', '/users/me').then((r) => { expect(r.body.datos.primer_nombre).to.eq(nuevo); expect(r.body.datos.n_celular).to.eq(celular); });
+      cy.apiCall('aprendizU', 'GET', '/users/me').then((r) => { expect(r.body.datos.primer_nombre).to.eq(nuevo.toUpperCase()); expect(r.body.datos.n_celular).to.eq(celular); });
     });
     it('CP-US-21: cuerpo vacío → 400', () => {
       cy.apiCall('aprendizU', 'PATCH', '/users/me', { body: {} }).then((r) => esperarError(r, 400, 'No hay datos para actualizar.'));

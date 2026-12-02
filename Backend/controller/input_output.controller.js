@@ -1,5 +1,5 @@
 import db from '../db.js';
-import { actorId, error, integer, page, required, ROLES } from '../lib.js';
+import { actorId, error, integer, page, required, ROLES, validateBicycleClass, validateMotorcycleSpecifications } from '../lib.js';
 import { createUserWithAccount, assignRole } from '../services/user.service.js';
 import { saveUploadedFile, removeUploadedFile } from '../services/fileStorage.service.js';
 
@@ -77,6 +77,7 @@ export async function showInputOutput(req, res) {
     const [rows] = await db.query(
       `SELECT es.id AS registro_id, es.id_usuario_entra, es.id_vehiculo,
               es.fecha_hora_ingreso, es.fecha_hora_salida,
+              es.id_usuario_celador_ingreso, es.id_usuario_celador_salida,
               CONCAT(u.primer_nombre,' ',u.primer_apellido) AS persona_ingresa,
               u.tipo_documento, u.primer_nombre, u.segundo_nombre, u.primer_apellido, u.segundo_apellido, u.n_celular, u.estado AS usuario_estado,
               c.correo, c.created_at AS cuenta_created_at, c.estado AS cuenta_estado,
@@ -119,8 +120,17 @@ export async function storeInputOutput(req, res) {
     const idUsuario = integer(body.id_usuario_entra, 'id_usuario_entra');
     const idVehiculo = integer(body.id_vehiculo, 'id_vehiculo');
     await connection.beginTransaction();
-    const [quota] = await connection.query('SELECT 1 FROM auth_vehiculo WHERE id_usuario=? AND id_vehiculo=? AND estado=1 FOR UPDATE', [idUsuario, idVehiculo]);
-    if (!quota.length) throw Object.assign(new Error('El usuario no tiene un cupo activo para ese vehículo.'), { status: 403 });
+    const [quota] = await connection.query(
+      `SELECT 1 FROM auth_vehiculo av
+       JOIN vehiculo v ON v.id = av.id_vehiculo
+       JOIN usuario u ON u.id = av.id_usuario
+       JOIN cuenta c ON c.id_usuario = u.id
+       WHERE av.id_usuario=? AND av.id_vehiculo=? AND av.estado=1 AND v.estado=1
+         AND u.estado=1 AND c.estado=1 AND (c.expira_en IS NULL OR c.expira_en > NOW())
+       FOR UPDATE`,
+      [idUsuario, idVehiculo]
+    );
+    if (!quota.length) throw Object.assign(new Error('El usuario requiere cuenta activa y vigente, cupo activo y vehículo activo.'), { status: 403 });
     const [open] = await connection.query('SELECT id FROM entrada_salida WHERE id_vehiculo=? AND fecha_hora_salida IS NULL FOR UPDATE', [idVehiculo]);
     if (open.length) throw Object.assign(new Error('El vehículo ya tiene una entrada abierta.'), { status: 409 });
     const [result] = await connection.query('INSERT INTO entrada_salida (id_usuario_entra,id_vehiculo,fecha_hora_ingreso,id_usuario_celador_ingreso) VALUES (?,?,NOW(),?)', [idUsuario, idVehiculo, actorId(req)]);
@@ -172,16 +182,12 @@ export async function storeGuestInputOutput(req, res) {
       if (!/^[A-Z]{3}\d{2}[A-Z0-9]$/.test(plate)) {
         throw Object.assign(new Error('placa debe tener un formato válido (ejemplo: ABC12D).'), { status: 400 });
       }
-      const displacement = Number(body.cilindraje);
-      if (!Number.isInteger(displacement) || displacement < 50 || displacement > 2000) {
-        throw Object.assign(new Error('cilindraje debe ser un entero entre 50 y 2000.'), { status: 400 });
+      Object.assign(body, validateMotorcycleSpecifications(body));
+    } else {
+      if (String(body.numero_marco).trim().length < 5) {
+        throw Object.assign(new Error('numero_marco debe tener al menos 5 caracteres.'), { status: 400 });
       }
-      const model = Number(body.modelo);
-      if (!Number.isInteger(model) || model < 1970 || model > new Date().getFullYear() + 1) {
-        throw Object.assign(new Error(`modelo debe ser un año entre 1970 y ${new Date().getFullYear() + 1}.`), { status: 400 });
-      }
-    } else if (String(body.numero_marco).trim().length < 5 || !String(body.clase_bicicleta).trim()) {
-      throw Object.assign(new Error('numero_marco debe tener al menos 5 caracteres y clase_bicicleta es obligatoria.'), { status: 400 });
+      body.clase_bicicleta = validateBicycleClass(body.clase_bicicleta);
     }
     await connection.beginTransaction();
     if (hasExistingUser) {
@@ -214,8 +220,8 @@ export async function storeGuestInputOutput(req, res) {
         `INSERT INTO detalle_moto
            (id_vehiculo,placa,cilindraje,modelo,imagen_url_soat,imagen_url_tecnomecanica_vigente)
          VALUES (?,?,?,?,?,?)`,
-        [vehicle.insertId, String(body.placa).trim().toUpperCase(), Number(body.cilindraje),
-          String(body.modelo), genericImage, genericImage]
+        [vehicle.insertId, String(body.placa).trim().toUpperCase(), body.cilindraje,
+          body.modelo, genericImage, genericImage]
       );
     } else {
       await connection.query(

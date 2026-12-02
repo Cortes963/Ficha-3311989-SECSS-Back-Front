@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useState, useEffect } from 'react';
+import { PASSWORD_HELP_TEXT, PASSWORD_PATTERN } from '@/modules/auth/passwordValidation';
 
 export const UserAccountForm = ({ initialData = null, readOnly = false, mode = 'registro', onSubmit = null }) => {
   const isReadOnly = readOnly || mode === 'consulta';
@@ -152,8 +153,8 @@ export const UserAccountForm = ({ initialData = null, readOnly = false, mode = '
               {!isReadOnly && !initialData && (
                 <div className="mb-3">
                   <label className="form-label small fw-bold">Contraseña de Acceso</label>
-                  <input type="password" className="form-control" name="password" value={formData.password} onChange={handleChange} disabled={readOnly} required={!readOnly} minLength={10} />
-                  <small className="text-muted">Mínimo 10 caracteres (lo exige el backend).</small>
+                  <input type="password" className="form-control" name="password" value={formData.password} onChange={handleChange} disabled={readOnly} required={!readOnly} minLength={8} pattern={PASSWORD_PATTERN} title={PASSWORD_HELP_TEXT} />
+                  <small className="text-muted">{PASSWORD_HELP_TEXT}</small>
                 </div>
               )}
             </div>

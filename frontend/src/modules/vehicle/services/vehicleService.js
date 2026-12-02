@@ -96,7 +96,9 @@ export const normalizarVehiculo = (vehiculo) => {
     marca: vehiculo.marca || '',
     color: vehiculo.color || '',
     propietario_id: vehiculo.propietario_id ?? null,
+    estado: vehiculo.estado ?? 1,
     estado_cupo: vehiculo.estado_cupo || null,
+    esta_adentro: vehiculo.esta_adentro === true || Number(vehiculo.esta_adentro) === 1,
     detalles: {
       placa: detalles.placa || '',
       cilindraje: detalles.cilindraje ?? '',
@@ -151,4 +153,4 @@ export const crearVehiculo = (data) => apiClient.post('/vehicle', construirFormD
 
 export const actualizarVehiculo = (id, data) => apiClient.patch(`/vehicle/${id}`, construirFormData(data));
 
-export const eliminarVehiculo = (id) => apiClient.delete(`/vehicle/${id}`);
+export const actualizarEstadoVehiculo = (id, estado) => apiClient.patch(`/vehicle/${id}/estado`, { estado });

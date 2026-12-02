@@ -22,8 +22,9 @@ describe('Matriz de autorización de /vehicle', () => {
     ['get', '/api/vehicle/me', ['APRENDIZ', 'INVITADO']],
     ['get', '/api/vehicle/1', ['APRENDIZ', 'INVITADO']],
     ['post', '/api/vehicle', ['APRENDIZ']],                       // el INVITADO NO registra vehículos
-    ['patch', '/api/vehicle/1', ['APRENDIZ', 'INVITADO']],
-    ['patch', '/api/vehicle/1/inactivar', ['APRENDIZ', 'INVITADO']],
+    ['patch', '/api/vehicle/1', ['APRENDIZ']],
+    ['patch', '/api/vehicle/1/estado', ['APRENDIZ']],
+    ['patch', '/api/vehicle/1/inactivar', ['APRENDIZ']],
   ];
   const casos = MATRIZ.flatMap(([m, url, ok]) => TODOS.filter((r) => !ok.includes(r)).map((r) => [m, url, r]));
   test.each(casos)('%s %s con rol %s → 403 sin tocar la BD', async (metodo, url, rol) => {
@@ -38,13 +39,15 @@ describe('Matriz de autorización de /vehicle', () => {
 describe('GET /vehicle/me', () => {
   test('MOTO y BICICLETA se normalizan con detalle distinto; filtra por el dueño del token', async () => {
     db.query.mockResolvedValueOnce([[
-      { id: 1, tipo_vehiculo: 'MOTO', placa: 'ABC12D', cilindraje: 150 },
+      { id: 1, tipo_vehiculo: 'MOTO', placa: 'ABC12D', cilindraje: 150, esta_adentro: 1 },
       { id: 2, tipo_vehiculo: 'BICICLETA', numero_marco: 'M1' },
     ]]);
     const res = await api(APRENDIZ).get('/api/vehicle/me');
     expect(res.status).toBe(200);
     expect(res.body.datos[0].detalles).toMatchObject({ placa: 'ABC12D', cilindraje: 150, modelo: null });
     expect(res.body.datos[1].detalles).toEqual({ numero_marco: 'M1', clase_bicicleta: null });
+    expect(res.body.datos[0].esta_adentro).toBe(1);
+    expect(db.query.mock.calls[0][0]).toContain('es.fecha_hora_salida IS NULL) AS esta_adentro');
     expect(res.body.datos[0].imagenes).toHaveProperty('imagen_url_vehiculo', null);
     expect(db.query.mock.calls[0][1]).toEqual([7]);
   });
@@ -77,6 +80,11 @@ describe('GET /vehicle/:id', () => {
     const res = await api(APRENDIZ).get('/api/vehicle/9');
     expect(res.body).toMatchObject({ ok: true, datos: { id: 9 } });
   });
+  test('DELETE no expone ninguna ruta para eliminar vehículos', async () => {
+    const res = await api(APRENDIZ).delete('/api/vehicle/9');
+    expect(res.status).toBe(404);
+    expect(db.query).not.toHaveBeenCalled();
+  });
 });
 
 // ═════════════ CREATE ═════════════
@@ -102,9 +110,21 @@ describe('POST /vehicle', () => {
   });
   test('BICICLETA con alias camelCase (numeroMarco / tipoBicicleta) → 201', async () => {
     bdOk();
-    const res = await post({ tipo_vehiculo: 'BICICLETA', marca: 'GW', color: 'Rojo', numeroMarco: 'M-1', tipoBicicleta: 'MTB' });
+    const res = await post({ tipo_vehiculo: 'BICICLETA', marca: 'GW', color: 'Rojo', numeroMarco: 'M-1', tipoBicicleta: 'Montaña' });
     expect(res.status).toBe(201);
-    expect(conn.query.mock.calls.find(([s]) => s.includes('INSERT INTO detalle_bicicleta'))[1].slice(1)).toEqual(['M-1', 'MTB']);
+    expect(conn.query.mock.calls.find(([s]) => s.includes('INSERT INTO detalle_bicicleta'))[1].slice(1)).toEqual(['M-1', 'Montaña']);
+  });
+  test.each(['Montaña', 'Ruta', 'Urbana', 'Electrica'])('BICICLETA acepta clase %s', async (clase) => {
+    bdOk();
+    const res = await post({ tipo_vehiculo: 'BICICLETA', marca: 'GW', color: 'Rojo', numero_marco: 'M-12345', clase_bicicleta: clase });
+    expect(res.status).toBe(201);
+    expect(conn.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO detalle_bicicleta'))[1][2]).toBe(clase);
+  });
+  test.each(['MTB', 'RUTA', 'Ruta ', 3, null])('BICICLETA rechaza clase inválida %p', async (clase) => {
+    const res = await post({ tipo_vehiculo: 'BICICLETA', marca: 'GW', color: 'Rojo', numero_marco: 'M-12345', clase_bicicleta: clase });
+    expect(res.status).toBe(400);
+    expect(res.body.mensaje).toContain('clase_bicicleta');
+    expect(conn.beginTransaction).not.toHaveBeenCalled();
   });
   test('placa_moto es alias de placa', async () => {
     bdOk();
@@ -113,9 +133,9 @@ describe('POST /vehicle', () => {
     expect(conn.query.mock.calls.find(([s]) => s.includes('INSERT INTO detalle_moto'))[1][1]).toBe('XYZ99A');
   });
   test.each([
-    ['detalles (objeto)', (m) => { const { placa, cilindraje, modelo, ...b } = m; return { ...b, detalles: { placa: 'A1', cilindraje: 1, modelo: 2 } }; }],
-    ['detalles (string JSON)', (m) => { const { placa, cilindraje, modelo, ...b } = m; return { ...b, detalles: JSON.stringify({ placa: 'A1', cilindraje: 1, modelo: 2 }) }; }],
-    ['detalle_moto (string JSON)', (m) => { const { placa, cilindraje, modelo, ...b } = m; return { ...b, detalle_moto: JSON.stringify({ placa: 'A1', cilindraje: 1, modelo: 2 }) }; }],
+    ['detalles (objeto)', (m) => { const { placa, cilindraje, modelo, ...b } = m; return { ...b, detalles: { placa: 'ABC12D', cilindraje: 125, modelo: 2024 } }; }],
+    ['detalles (string JSON)', (m) => { const { placa, cilindraje, modelo, ...b } = m; return { ...b, detalles: JSON.stringify({ placa: 'ABC12D', cilindraje: 125, modelo: 2024 }) }; }],
+    ['detalle_moto (string JSON)', (m) => { const { placa, cilindraje, modelo, ...b } = m; return { ...b, detalle_moto: JSON.stringify({ placa: 'ABC12D', cilindraje: 125, modelo: 2024 }) }; }],
   ])('datos de la moto anidados en %s se aplanan → 201', async (_n, armar) => {
     bdOk();
     expect((await post(armar(moto))).status).toBe(201);
@@ -152,6 +172,22 @@ describe('POST /vehicle', () => {
     expect(conn.commit).not.toHaveBeenCalled();
     expect(conn.release).toHaveBeenCalled();
   });
+  test.each(['AB123D', 'ABCD12', 'ABC1DD', 'ABC12-'])('placa inválida (%s) → 400', async (placa) => {
+    const res = await post({ ...moto, placa });
+    expect(res.status).toBe(400);
+    expect(res.body.mensaje).toMatch(/placa.*formato válido/);
+    expect(conn.beginTransaction).not.toHaveBeenCalled();
+  });
+  test.each([
+    ['cilindraje decimal', { cilindraje: 125.5 }],
+    ['cilindraje fuera de rango', { cilindraje: 2001 }],
+    ['modelo decimal', { modelo: 2024.5 }],
+    ['modelo fuera de rango', { modelo: 1969 }]
+  ])('%s → 400 antes de iniciar transacción', async (_label, changes) => {
+    const res = await post({ ...moto, ...changes });
+    expect(res.status).toBe(400);
+    expect(conn.beginTransaction).not.toHaveBeenCalled();
+  });
   test('BICICLETA sin numero_marco → 400', async () => {
     bdOk();
     expect((await post({ tipo_vehiculo: 'BICICLETA', marca: 'x', color: 'y', clase_bicicleta: 'MTB' })).status).toBe(400);
@@ -181,6 +217,7 @@ describe('POST /vehicle', () => {
     mockSql(conn.query, [[/INSERT INTO archivo/, [{}]], [/INSERT INTO vehiculo/, new Error('db caída')], [/./, [{}]]]);
     const res = await api(APRENDIZ).post('/api/vehicle')
       .field('tipo_vehiculo', 'MOTO').field('marca', 'Honda').field('color', 'Azul')
+      .field('placa', 'ABC12D').field('cilindraje', '150').field('modelo', '2022')
       .attach('imagen_url_vehiculo', PNG, { filename: 'v.png', contentType: 'image/png' });
     expect(res.status).toBe(500);
     expect(storedFiles()).toHaveLength(0);
@@ -208,8 +245,9 @@ describe('POST /vehicle', () => {
 
 // ═════════════ UPDATE ═════════════
 describe('PATCH /vehicle/:id', () => {
-  const dueno = (tipo, { detalle = true } = {}) => mockSql(conn.query, [
+  const dueno = (tipo, { detalle = true, dentro = false } = {}) => mockSql(conn.query, [
     [/^SELECT v\.tipo_vehiculo/, [tipo ? [{ tipo_vehiculo: tipo }] : []]],
+    [/^SELECT id FROM entrada_salida/, [dentro ? [{ id: 50 }] : []]],
     [/^SELECT 1 FROM detalle_/, [detalle ? [{ 1: 1 }] : []]],
     [/./, [{}]],
   ]);
@@ -222,6 +260,18 @@ describe('PATCH /vehicle/:id', () => {
     expect(res.status).toBe(404);
     expect(conn.beginTransaction).not.toHaveBeenCalled();
     expect(conn.release).toHaveBeenCalled();
+  });
+  test('vehículo dentro → 409, bloquea primero la fila y no realiza escrituras', async () => {
+    dueno('MOTO', { dentro: true });
+    const res = await patch({ marca: 'No debe cambiar' });
+    const sqls = sqlsOf(conn.query);
+    expect(res.status).toBe(409);
+    expect(res.body.mensaje).toMatch(/mientras esté dentro del establecimiento/);
+    expect(sqls[1]).toMatch(/FOR UPDATE$/);
+    expect(sqls[2]).toMatch(/fecha_hora_salida IS NULL FOR UPDATE$/);
+    expect(sqls.some((sql) => /^(UPDATE|INSERT|DELETE)\b/.test(sql))).toBe(false);
+    expect(conn.rollback).toHaveBeenCalled();
+    expect(conn.commit).not.toHaveBeenCalled();
   });
   test('MOTO con detalle existente: UPDATE vehiculo + UPDATE detalle_moto y el cupo vuelve a PENDIENTE', async () => {
     dueno('MOTO');
@@ -238,6 +288,17 @@ describe('PATCH /vehicle/:id', () => {
     await patch({ placa: 'ZZZ00Z' });
     expect(sqlsOf(conn.query).some((s) => s.startsWith('INSERT INTO detalle_moto'))).toBe(true);
   });
+  test('placa se normaliza al actualizar y valores inválidos se rechazan antes de transacción', async () => {
+    dueno('MOTO');
+    expect((await patch({ placa: 'abc12d' })).status).toBe(200);
+    expect(conn.query.mock.calls.find(([sql]) => sql.startsWith('UPDATE detalle_moto'))[1][0]).toBe('ABC12D');
+
+    dueno('MOTO');
+    conn.beginTransaction.mockClear();
+    const invalid = await patch({ placa: 'AB123D' });
+    expect(invalid.status).toBe(400);
+    expect(conn.beginTransaction).not.toHaveBeenCalled();
+  });
   test('BICICLETA con detalle existente (acepta alias numeroMarco)', async () => {
     dueno('BICICLETA');
     await patch({ numeroMarco: 'M-9' });
@@ -245,23 +306,25 @@ describe('PATCH /vehicle/:id', () => {
   });
   test('BICICLETA sin fila de detalle → INSERT', async () => {
     dueno('BICICLETA', { detalle: false });
-    await patch({ clase_bicicleta: 'RUTA' });
+    await patch({ clase_bicicleta: 'Ruta' });
     expect(sqlsOf(conn.query).some((s) => s.startsWith('INSERT INTO detalle_bicicleta'))).toBe(true);
+  });
+  test('body vacío conserva la revisión del cupo después de bloquear el vehículo', async () => {
+    dueno('MOTO');
+    const res = await patch({});
+    expect(res.status).toBe(200);
+    expect(sqlsOf(conn.query)).toHaveLength(4);
   });
   test('body vacío: no emite UPDATEs de campos, solo reabre la revisión del cupo', async () => {
     dueno('MOTO');
     const res = await patch({});
     expect(res.status).toBe(200);
-    expect(sqlsOf(conn.query)).toHaveLength(2);                   // ownership + UPDATE auth_vehiculo
+    expect(sqlsOf(conn.query)).toHaveLength(4);                   // ownership, locked ownership, open entry, UPDATE auth_vehiculo
   });
   test('campos fuera de la lista blanca (tipo_vehiculo, estado) se ignoran', async () => {
     dueno('MOTO');
     await patch({ tipo_vehiculo: 'BICICLETA', estado: 0 });
     expect(sqlsOf(conn.query).some((s) => s.startsWith('UPDATE vehiculo'))).toBe(false);
-  });
-  test('el INVITADO también puede editar su vehículo', async () => {
-    dueno('BICICLETA');
-    expect((await api(INVITADO).patch('/api/vehicle/1').send({ color: 'Verde' })).status).toBe(200);
   });
   test('con imagen nueva: se guarda y su ruta entra al UPDATE', async () => {
     dueno('MOTO');
@@ -287,6 +350,36 @@ describe('PATCH /vehicle/:id/inactivar', () => {
     expect(res.body).toEqual({ ok: true, mensaje: 'Vehículo inactivado.' });
     expect(sqlsOf(db.query)[0]).toContain('AND estado = 1');
     expect(db.query.mock.calls[0][1]).toEqual([7, 4]);
+  });
+
+  describe('PATCH /vehicle/:id/estado', () => {
+    const patch = (estado, id = 4) => api(APRENDIZ).patch(`/api/vehicle/${id}/estado`).send({ estado });
+
+    test('cambia estado del vehículo sin alterar la autorización del cupo', async () => {
+      mockSql(conn.query, [
+        [/^SELECT v\.estado FROM vehiculo/, [[{ estado: 1 }]]],
+        [/^UPDATE vehiculo SET estado =/, [{ affectedRows: 1 }]],
+      ]);
+      const res = await patch(0);
+      expect(res.status).toBe(200);
+      expect(conn.query.mock.calls[1][1]).toEqual([0, 4]);
+      expect(conn.commit).toHaveBeenCalled();
+    });
+    test('estado ya establecido → éxito idempotente sin UPDATE', async () => {
+      conn.query.mockResolvedValueOnce([[{ estado: 0 }]]);
+      expect((await patch('0')).status).toBe(200);
+      expect(conn.query).toHaveBeenCalledTimes(1);
+    });
+    test('vehículo ajeno o inexistente → 404 y rollback', async () => {
+      conn.query.mockResolvedValueOnce([[]]);
+      expect((await patch(1)).status).toBe(404);
+      expect(conn.rollback).toHaveBeenCalled();
+    });
+    test.each([[-1], [2], ['bad'], [undefined]])('estado inválido %p → 400 sin transacción', async (estado) => {
+      expect((await patch(estado)).status).toBe(400);
+      expect(conn.beginTransaction).not.toHaveBeenCalled();
+      expect(conn.query).not.toHaveBeenCalled();
+    });
   });
   test('ya inactivo → 404 (regresión: antes devolvía 200 dos veces)', async () => {
     db.query.mockResolvedValueOnce([{ affectedRows: 0 }]);

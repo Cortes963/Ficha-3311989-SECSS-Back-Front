@@ -17,11 +17,12 @@ import {
   asegurarDentro,
   registroCerrado,
   crearInvitado,
+  crearAprendiz,
   refrescarCupo,
 } from '../support/helpers';
 
 const IDS_INVALIDOS = ['abc', '0', '-1', '1.5'];
-const SIN_CUPO = 'El usuario no tiene un cupo activo para ese vehículo.';
+const INGRESO_NO_AUTORIZADO = 'El usuario requiere cuenta activa y vigente, cupo activo y vehículo activo.';
 const TRES_IMAGENES = ['imagen_url_vehiculo', 'imagen_url_identificacion_vehiculo', 'imagen_url_tarjeta_propiedad'];
 
 const doc = (rol) => Cypress.expose('users')[rol].documento;
@@ -77,17 +78,17 @@ describe('HU-IO-01 · Registrar entrada', () => {
     it('CP-IO-31: cupo inactivo → 403', () => {
       fijarCupo('aprendiz2', 0);
       cy.sesionApi('aprendiz2').then(({ id }) => vehiculoDe('aprendiz2').then((v) => {
-        entrada(id, v).then((r) => esperarError(r, 403, SIN_CUPO));
+        entrada(id, v).then((r) => esperarError(r, 403, INGRESO_NO_AUTORIZADO));
       }));
     });
     it('CP-IO-32: usuario sin cupo → 403', () => {
       cy.sesionApi('aprendiz3').then(({ id }) => vehiculoDe('aprendiz1').then((v) => {
-        entrada(id, v).then((r) => esperarError(r, 403, SIN_CUPO));
+        entrada(id, v).then((r) => esperarError(r, 403, INGRESO_NO_AUTORIZADO));
       }));
     });
     it('CP-IO-33: vehículo de otro usuario → 403', () => {
       cy.sesionApi('aprendiz1').then(({ id }) => vehiculoDe('invitado1').then((v) => {
-        entrada(id, v).then((r) => esperarError(r, 403, SIN_CUPO));
+        entrada(id, v).then((r) => esperarError(r, 403, INGRESO_NO_AUTORIZADO));
       }));
     });
     it('CP-IO-34: falta id_usuario_entra → 400', () => {
@@ -246,10 +247,13 @@ describe('HU-IO-02 · Registrar salida', () => {
     (hayCelador2 ? it : it.skip)('CP-IO-48: otro celador puede cerrar la entrada y queda como celador de salida', () => {
       asegurarFuera('invitado1');
       asegurarDentro('invitado1').then((id) => {
-        salida(id, 'celador2').then((r) => {
-          esperarOk(r);
-          cy.apiCall('jefe', 'GET', `/input_output/${id}`).then((d) => {
-            expect(d.body.datos.celador_salida).to.not.eq(d.body.datos.celador_ingreso);
+        cy.sesionApi('celador2').then(({ id: celadorSalidaId }) => {
+          salida(id, 'celador2').then((r) => {
+            esperarOk(r);
+            cy.apiCall('jefe', 'GET', `/input_output/${id}`).then((d) => {
+              expect(d.body.datos.id_usuario_celador_salida).to.eq(celadorSalidaId);
+              expect(d.body.datos.id_usuario_celador_salida).to.not.eq(d.body.datos.id_usuario_celador_ingreso);
+            });
           });
         });
       });
@@ -477,10 +481,12 @@ describe('Complementarias de input_output · API', () => {
       }));
     });
     it('CP-IO-18: usuario sin registros → datos vacíos', () => {
-      cy.apiCall('aprendiz3', 'GET', '/input_output/me').then((r) => {
-        esperarOk(r);
-        expect(r.body.datos).to.have.length(0);
-        expect(r.body.total).to.eq(0);
+      crearAprendiz('ioSinRegistros').then(() => {
+        cy.apiCall('ioSinRegistros', 'GET', '/input_output/me').then((r) => {
+          esperarOk(r);
+          expect(r.body.datos).to.have.length(0);
+          expect(r.body.total).to.eq(0);
+        });
       });
     });
     it('CP-IO-19: estado=DENTRO y paginación sobre registros propios', () => {
@@ -758,7 +764,10 @@ describe('Complementarias de input_output · Interfaz', () => {
     const URL = '/entradas-salidas/invitado/nuevo';
     const llenar = (d) => {
       cy.get('select[name="tipo_documento"]').select(d.tipo_documento);
-      ['numero_documento', 'primer_nombre', 'primer_apellido', 'n_celular', 'correo', 'marca', 'color', 'placa', 'cilindraje', 'modelo'].forEach((c) => cy.get(`#${c}`).clear().type(String(d[c])));
+      ['numero_documento', 'primer_nombre', 'primer_apellido', 'n_celular', 'correo', 'marca', 'color', 'placa', 'cilindraje', 'modelo'].forEach((c) => {
+        cy.get(`#${c}`).clear();
+        cy.get(`#${c}`).type(String(d[c]));
+      });
       cy.get('select[name="tipo_vehiculo"]').select(d.tipo_vehiculo);
     };
     beforeEach(() => { cy.uiLogin('celador'); cy.visit(URL); });
@@ -789,8 +798,22 @@ describe('Complementarias de input_output · Interfaz', () => {
       cy.get('select[name="tipo_documento"] option').then(($o) => expect([...$o].map((o) => o.textContent)).to.deep.eq(['CC', 'CE', 'PPT']));
       cy.get('select[name="tipo_vehiculo"] option').then(($o) => expect([...$o].map((o) => o.textContent)).to.deep.eq(['MOTO', 'BICICLETA']));
       cy.get('#expira_en').should('not.exist');
-      cy.contains('La cuenta del invitado vence automáticamente a los seis meses.');
-      cy.get('#correo').should('have.attr', 'type', 'email');
+      cy.contains('Solo se registran invitados nuevos.');
+      cy.contains('Si el documento o correo ya pertenece a una cuenta, el alta como invitado será rechazada.');
+      cy.contains('La cuenta creada vence automáticamente a los seis meses.');
+      cy.get('#correo').should('have.attr', 'type', 'text')
+        .and('have.attr', 'pattern', '[^\\s@]+@[^\\s@]+\\.[^\\s@]+');
+      cy.get('#cilindraje').should('have.attr', 'step', '1');
+      cy.get('#modelo').should('have.attr', 'step', '1');
+    });
+    it('CP-UI-IO-21: el correo debe cumplir el mismo patrón que valida el backend', () => {
+      llenar({ ...invitadoBase(), correo: 'no-es-correo' });
+      cy.get('#correo:invalid').should('exist');
+      cy.intercept('POST', '**/input_output/invitado').as('crear');
+      cy.contains('button', 'Registrar invitado e ingreso').click();
+      cy.get('@crear.all').should('have.length', 0);
+      cy.get('#correo').clear().type('a@b.c');
+      cy.get('#correo:valid').should('exist');
     });
   });
 });

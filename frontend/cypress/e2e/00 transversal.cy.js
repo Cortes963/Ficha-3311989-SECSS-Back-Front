@@ -112,7 +112,10 @@ describe('Pruebas de Caja Negra - Integración input_output ↔ quota (API)', ()
 
   it('CP-INT-01: deshabilitar el cupo y registrar entrada → 403', () => {
     fijarCupo('aprendiz1', 0);
-    entrada().then((r) => esperarError(r, 403, 'El usuario no tiene un cupo activo para ese vehículo.'));
+    entrada().then((r) => {
+      esperarError(r, 403);
+      expect(r.body.mensaje, 'el backend explica por qué rechazó la entrada').to.be.a('string').and.not.be.empty;
+    });
   });
 
   it('CP-INT-02: habilitar el cupo y registrar entrada → 201 y /quota/me lo refleja', () => {

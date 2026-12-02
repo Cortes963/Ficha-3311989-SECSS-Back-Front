@@ -45,10 +45,20 @@ class VehicleRepository(private val apiService: SecssApiService) {
         callback: RepositoryCallback<String>
     ) {
         apiService.request(
-            method = "DELETE",
-            path = "/vehicle/$id",
+            method = "PATCH",
+            path = "/vehicle/$id/inactivar",
             token = token,
             callback = messageCallback("Vehículo retirado.", callback)
+        )
+    }
+
+    fun updateVehicleState(id: Int, estado: Int, token: String, callback: RepositoryCallback<String>) {
+        apiService.request(
+            method = "PATCH",
+            path = "/vehicle/$id/estado",
+            body = JSONObject().put("estado", estado),
+            token = token,
+            callback = messageCallback("Vehículo actualizado.", callback)
         )
     }
 

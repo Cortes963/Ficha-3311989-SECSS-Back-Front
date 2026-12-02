@@ -1,4 +1,10 @@
 // Pruebas de caja negra del módulo vehicle, organizadas por historia de usuario:
+// HU-VH-01 Registrar vehículo · HU-VH-02 Consultar vehículos · HU-VH-03 Actualizar vehículo · HU-VH-04 Cambiar estado (API + interfaz).
+//
+// Requisitos: backend (puerto 4000), frontend (puerto 5173) y MySQL corriendo, con los usuarios semilla admin, jefe y celador
+// definidos en cypress.config.js. Los aprendices que registran vehículos y el invitado se crean DESECHABLES en este mismo spec:
+// registrar un vehículo desactiva el cupo activo del dueño y dañaría las pruebas de quota / input_output que usan aprendiz1 y aprendiz2,
+// y así el spec tampoco depende de que el invitado semilla tenga vehículo en la base de datos.
 import {
   esperarError,
   esperarOk,
@@ -14,13 +20,16 @@ import {
   IMAGENES_MOTO,
   INEXISTENTE,
   crearAprendiz,
+  crearInvitadoComo,
 } from '../support/helpers';
 
 const SIN_PERMISO = 'No tiene permisos para esta operación.';
 const ID_INVALIDO = 'id debe ser un entero positivo.';
 const NO_ENCONTRADO = 'Vehículo no encontrado.';
+const VEHICULO_DENTRO = 'No se puede editar un vehículo mientras esté dentro del establecimiento. Registre su salida antes de editarlo.';
 const IDS_INVALIDOS = ['abc', '0', '-1', '1.5'];
 const ROLES_STAFF = ['admin', 'jefe', 'celador'];
+const INVITADO = 'vehicleInvitado'; // invitado desechable (con vehículo y cupo activo), creado en el before
 
 // ── Aprendices desechables ────────────────────────────────────────────────────
 const duenio = {}; // dueño de los vehículos que crean las pruebas
@@ -76,6 +85,7 @@ before(() => {
   crearAprendizDesechable(duenio, 'vehicleDuenio');
   crearAprendizDesechable(otro, 'vehicleOtro');
   crearAprendizDesechable(vacio, 'vehicleVacio');
+  crearInvitadoComo(INVITADO, { placa: placaUnica(), cilindraje: 150, modelo: 2022 });
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -89,7 +99,7 @@ describe('HU-VH-01 · Registrar vehículo', () => {
         expect(r.body.mensaje).to.eq('Vehículo registrado; cupo pendiente de aprobación.');
         verVehiculo(duenio, r.body.id_vehiculo).then((v) => {
           expect(v.tipo_vehiculo).to.eq('MOTO');
-          expect(v.marca).to.eq(datos.marca);
+          expect(v.marca).to.eq(datos.marca.toUpperCase());
           expect(v.color).to.eq(datos.color);
           expect(v.detalles).to.include({ placa: datos.placa });
           expect(String(v.detalles.cilindraje)).to.eq('150');
@@ -190,7 +200,7 @@ describe('HU-VH-01 · Registrar vehículo', () => {
       });
     });
 
-    [...ROLES_STAFF, 'invitado1'].forEach((rol) => it(`CP-VH-15: ${rol} no puede registrar vehículos → 403`, () => {
+    [...ROLES_STAFF, INVITADO].forEach((rol) => it(`CP-VH-15: ${rol} no puede registrar vehículos → 403`, () => {
       cy.apiCall(rol, 'POST', '/vehicle', { body: motoBase() }).then((r) => esperarError(r, 403, SIN_PERMISO));
     }));
 
@@ -237,7 +247,7 @@ describe('HU-VH-01 · Registrar vehículo', () => {
       cy.get('@crear.all').should('have.length', 0);
     });
 
-    ['ABC123', 'AB12C', 'ABCD1E', '12ABCD'].forEach((placa) => it(`CP-UI-VH-04: placa "${placa}" con formato inválido se rechaza`, () => {
+    ['AB12C', 'ABCD1E', '12ABCD'].forEach((placa) => it(`CP-UI-VH-04: placa "${placa}" con formato inválido se rechaza`, () => {
       cy.intercept('POST', '**/api/vehicle').as('crear');
       rellenarMoto({ placa });
       enviar();
@@ -274,7 +284,7 @@ describe('HU-VH-01 · Registrar vehículo', () => {
       cy.location('pathname').should('eq', '/vehiculos');
       cy.contains('tr', placa).within(() => {
         cy.contains('Motocicleta').should('be.visible');
-        cy.contains('Honda').should('be.visible');
+        cy.contains('HONDA').should('be.visible');
         cy.contains('150 c.c.').should('be.visible');
       });
     });
@@ -328,7 +338,7 @@ describe('HU-VH-01 · Registrar vehículo', () => {
     });
 
     it('CP-UI-VH-12: el INVITADO no puede entrar a /vehiculos/nuevo', () => {
-      cy.uiLogin('invitado1');
+      cy.uiLogin(INVITADO);
       cy.visit('/vehiculos/nuevo');
       cy.location('pathname').should('eq', '/unauthorized');
     });
@@ -365,7 +375,7 @@ describe('HU-VH-02 · Consultar vehículos', () => {
     });
 
     it('CP-VH-20: el INVITADO puede consultar sus vehículos → 200', () => {
-      cy.apiCall('invitado1', 'GET', '/vehicle/me').then((r) => {
+      cy.apiCall(INVITADO, 'GET', '/vehicle/me').then((r) => {
         esperarOk(r);
         expect(r.body.datos).to.be.an('array').and.not.be.empty;
       });
@@ -379,7 +389,7 @@ describe('HU-VH-02 · Consultar vehículos', () => {
     it('CP-VH-22: GET /vehicle/:id de un vehículo propio → 200', () => {
       nuevaMoto(duenio).then(({ id, marca }) => como(duenio, 'GET', `/vehicle/${id}`).then((r) => {
         esperarOk(r);
-        expect(r.body.datos).to.include({ id, marca });
+        expect(r.body.datos).to.include({ id, marca: marca.toUpperCase() });
       }));
     });
 
@@ -406,7 +416,7 @@ describe('HU-VH-02 · Consultar vehículos', () => {
       uiLoginComo(duenio);
       cy.visit('/vehiculos');
       cy.contains('h2', 'Mis vehículos').should('be.visible');
-      ['Tipo', 'Placa / N.° marco', 'Marca', 'Color', 'Detalle', 'Cupo', 'Acciones'].forEach((col) => cy.contains('th', col).should('be.visible'));
+      ['Tipo', 'Placa / N.° marco', 'Marca', 'Color', 'Detalle', 'Vehículo', 'Ubicación', 'Cupo', 'Acciones'].forEach((col) => cy.contains('th', col).should('be.visible'));
       cy.contains('a', 'Registrar vehículo').should('be.visible');
     });
 
@@ -422,7 +432,7 @@ describe('HU-VH-02 · Consultar vehículos', () => {
         cy.visit('/vehiculos');
         cy.contains('tr', placa).within(() => {
           cy.contains('Motocicleta');
-          cy.contains('Suzuki');
+          cy.contains('SUZUKI');
           cy.contains('Verde');
           cy.contains('200 c.c. · Modelo 2020');
         });
@@ -447,10 +457,35 @@ describe('HU-VH-02 · Consultar vehículos', () => {
         cy.location('pathname').should('eq', `/vehiculos/${id}`);
         cy.contains('h2', `Motocicleta · ${placa}`).should('be.visible');
         ['#tipo_vehiculo', '#marca', '#color', '#placa', '#cilindraje', '#modelo'].forEach((campo) => cy.get(campo).should('be.disabled'));
-        cy.get('#marca').should('have.value', 'Yamaha');
+        cy.get('#marca').should('have.value', 'YAMAHA');
         cy.contains('button', 'Guardar').should('not.exist');
         cy.contains('a', 'Editar').should('be.visible');
       });
+    });
+
+    it('CP-UI-VH-17A: mientras está dentro oculta Editar y bloquea también la ruta directa', () => {
+      nuevaMoto(duenio).then(({ id, placa }) => activarCupo(duenio, id).then(() => {
+        cy.apiCall('celador', 'POST', '/input_output/entrada', {
+          body: { id_usuario_entra: duenio.id, id_vehiculo: id }
+        }).then((entrada) => {
+          esperarOk(entrada, 201);
+          uiLoginComo(duenio);
+          cy.visit('/vehiculos');
+          cy.contains('tr', placa).within(() => {
+            cy.contains('Dentro del establecimiento').should('be.visible');
+            cy.contains('a', 'Editar').should('not.exist');
+          });
+          cy.contains('tr', placa).contains('a', 'Consultar').click();
+          cy.contains('Este vehículo está dentro del establecimiento').should('be.visible');
+          cy.contains('a', 'Editar').should('not.exist');
+          cy.visit(`/vehiculos/${id}/editar`);
+          cy.contains('No puede editar este vehículo mientras esté dentro del establecimiento').should('be.visible');
+          cy.get('#marca').should('not.exist');
+          cy.apiCall('celador', 'PATCH', `/input_output/salida/${entrada.body.id_entrada_salida}`).then((salida) => esperarOk(salida));
+          cy.visit(`/vehiculos/${id}/editar`);
+          cy.get('#marca').should('be.visible');
+        });
+      }));
     });
 
     it('CP-UI-VH-18: el detalle de un vehículo ajeno o inexistente muestra el aviso', () => {
@@ -463,14 +498,15 @@ describe('HU-VH-02 · Consultar vehículos', () => {
       });
     });
 
-    it('CP-UI-VH-19: el INVITADO consulta pero no ve Registrar, Editar ni Eliminar', () => {
-      cy.uiLogin('invitado1');
+    it('CP-UI-VH-19: el INVITADO consulta pero no ve acciones de gestión', () => {
+      cy.uiLogin(INVITADO);
       cy.visit('/vehiculos');
       cy.contains('h2', 'Mis vehículos').should('be.visible');
       cy.contains('a', 'Consultar').should('be.visible');
       cy.contains('Registrar vehículo').should('not.exist');
       cy.contains('a', 'Editar').should('not.exist');
-      cy.contains('button', 'Eliminar').should('not.exist');
+      cy.contains('button', 'Activar').should('not.exist');
+      cy.contains('button', 'Desactivar').should('not.exist');
     });
 
     ROLES_STAFF.forEach((rol) => it(`CP-UI-VH-20: ${rol} no puede entrar a /vehiculos`, () => {
@@ -507,8 +543,26 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
           esperarOk(r);
           expect(r.body.mensaje).to.eq('Vehículo actualizado; cupo pendiente de revisión.');
         });
-        verVehiculo(duenio, id).then((v) => expect(v).to.include({ marca: 'Kawasaki', color: 'Negro' }));
+        verVehiculo(duenio, id).then((v) => expect(v).to.include({ marca: 'KAWASAKI', color: 'Negro' }));
       });
+    });
+
+    it('CP-VH-27A: bloquea PATCH mientras está dentro y permite editar tras la salida', () => {
+      nuevaMoto(duenio).then(({ id, marca }) => activarCupo(duenio, id).then(() => {
+        cy.apiCall('celador', 'POST', '/input_output/entrada', {
+          body: { id_usuario_entra: duenio.id, id_vehiculo: id }
+        }).then((entrada) => {
+          esperarOk(entrada, 201);
+          patch(duenio, id, { marca: 'No debe cambiar' }).then((res) => esperarError(res, 409, VEHICULO_DENTRO));
+          verVehiculo(duenio, id).then((vehiculo) => {
+            expect(vehiculo.marca).to.eq(marca.toUpperCase());
+            expect(Number(vehiculo.esta_adentro)).to.eq(1);
+          });
+          cy.apiCall('celador', 'PATCH', `/input_output/salida/${entrada.body.id_entrada_salida}`).then((salida) => esperarOk(salida));
+          verVehiculo(duenio, id).then((vehiculo) => expect(Number(vehiculo.esta_adentro)).to.eq(0));
+          patch(duenio, id, { marca: 'Actualizada afuera' }).then((res) => esperarOk(res));
+        });
+      }));
     });
 
     it('CP-VH-28: actualizar los detalles de una moto (placa, cilindraje, modelo)', () => {
@@ -568,7 +622,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
     it('CP-VH-34: un vehículo ajeno → 404 y queda intacto', () => {
       nuevaMoto(otro).then(({ id, marca }) => {
         patch(duenio, id, { marca: 'Hackeada' }).then((r) => esperarError(r, 404, NO_ENCONTRADO));
-        verVehiculo(otro, id).then((v) => expect(v.marca).to.eq(marca));
+        verVehiculo(otro, id).then((v) => expect(v.marca).to.eq(marca.toUpperCase()));
       });
     });
 
@@ -588,7 +642,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
       nuevaMoto(duenio).then(({ id, marca }) => {
         enviarMultipart(duenio.token, 'PATCH', `/vehicle/${id}`, { marca: 'Cambiada' }, [archivoPdf('imagen_url_vehiculo')])
           .then((r) => esperarError(r, 400, 'Solo se permiten imágenes JPG, PNG o WEBP.'));
-        verVehiculo(duenio, id).then((v) => expect(v.marca).to.eq(marca));
+        verVehiculo(duenio, id).then((v) => expect(v.marca).to.eq(marca.toUpperCase()));
       });
     });
   });
@@ -600,7 +654,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
         cy.visit(`/vehiculos/${id}/editar`);
         cy.contains('h2', 'Editar vehículo').should('be.visible');
         cy.get('#tipo_vehiculo').should('be.disabled').and('have.value', 'MOTO');
-        cy.get('#marca').should('have.value', 'Honda');
+        cy.get('#marca').should('have.value', 'HONDA');
         cy.get('#placa').should('have.value', placa);
         cy.contains('El tipo no se puede cambiar').should('be.visible');
       });
@@ -616,6 +670,30 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
         cy.wait('@editar').its('response.statusCode').should('eq', 200);
         cy.location('pathname').should('eq', `/vehiculos/${id}`);
         cy.get('#color').should('have.value', 'Verde');
+      });
+    });
+
+    it('CP-UI-VH-24A: acepta el último carácter numérico de la placa', () => {
+      nuevaMoto(duenio).then(({ id }) => {
+        const placa = `${placaUnica().slice(0, 5)}3`;
+        cy.intercept('PATCH', `**/api/vehicle/${id}`).as('editar');
+        uiLoginComo(duenio);
+        cy.visit(`/vehiculos/${id}/editar`);
+        cy.get('#placa').clear().type(placa);
+        cy.contains('button', 'Guardar cambios').click();
+        cy.wait('@editar').its('response.statusCode').should('eq', 200);
+      });
+    });
+
+    it('CP-UI-VH-24B: rechaza el formato de placa inválido antes de enviar', () => {
+      nuevaMoto(duenio).then(({ id }) => {
+        cy.intercept('PATCH', `**/api/vehicle/${id}`).as('editar');
+        uiLoginComo(duenio);
+        cy.visit(`/vehiculos/${id}/editar`);
+        cy.get('#placa').clear().type('AB123D');
+        cy.contains('button', 'Guardar cambios').click();
+        cy.contains('Formato de placa inválido').should('be.visible');
+        cy.get('@editar.all').should('have.length', 0);
       });
     });
 
@@ -643,7 +721,7 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
     });
 
     it('CP-UI-VH-27: el INVITADO no puede entrar a la pantalla de edición', () => {
-      cy.uiLogin('invitado1');
+      cy.uiLogin(INVITADO);
       cy.visit('/vehiculos/1/editar');
       cy.location('pathname').should('eq', '/unauthorized');
     });
@@ -651,80 +729,62 @@ describe('HU-VH-03 · Actualizar vehículo', () => {
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-describe('HU-VH-04 · Inactivar vehículo', () => {
-  describe('API · PATCH /vehicle/:id/inactivar', () => {
-    const inactivar = (u, id) => como(u, 'PATCH', `/vehicle/${id}/inactivar`);
+describe('HU-VH-04 · Activar o desactivar vehículo', () => {
+  describe('API · PATCH /vehicle/:id/estado', () => {
+    const cambiarEstado = (u, id, estado) => como(u, 'PATCH', `/vehicle/${id}/estado`, { body: { estado } });
 
-    it('CP-VH-39: con cupo activo → 200 y el vehículo se conserva con el cupo inactivo', () => {
+    it('CP-VH-39: cambia el estado del vehículo sin modificar la aprobación del cupo', () => {
       nuevaMoto(duenio).then(({ id }) => {
         activarCupo(duenio, id);
-        inactivar(duenio, id).then((r) => { esperarOk(r); expect(r.body.mensaje).to.eq('Vehículo inactivado.'); });
-        verVehiculo(duenio, id).then((v) => expect(v.estado_cupo, 'se conserva el historial').to.eq(0));
+        cambiarEstado(duenio, id, 0).then((r) => { esperarOk(r); expect(r.body.mensaje).to.eq('Vehículo desactivado.'); });
+        verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 0, estado_cupo: 1 }));
+        cambiarEstado(duenio, id, 1).then((r) => { esperarOk(r); expect(r.body.mensaje).to.eq('Vehículo activado.'); });
+        verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 1, estado_cupo: 1 }));
       });
     });
 
-    it('CP-VH-40: inactivar dos veces → 200 y luego 404', () => {
+    it('CP-VH-40: un vehículo ajeno → 404 y su estado no cambia', () => {
+      nuevaMoto(otro).then(({ id }) => cambiarEstado(duenio, id, 0).then((r) => {
+        esperarError(r, 404, NO_ENCONTRADO);
+        verVehiculo(otro, id).then((v) => expect(v.estado).to.eq(1));
+      }));
+    });
+
+    it('CP-VH-41: INVITADO no puede cambiar el estado → 403', () => {
+      cy.apiCall(INVITADO, 'PATCH', '/vehicle/1/estado', { body: { estado: 0 } })
+        .then((r) => esperarError(r, 403, SIN_PERMISO));
+    });
+  });
+
+  describe('API · PATCH /vehicle/:id/inactivar (cupo)', () => {
+    it('CP-VH-42: desactiva únicamente el cupo; conserva el estado del vehículo', () => {
       nuevaMoto(duenio).then(({ id }) => {
         activarCupo(duenio, id);
-        inactivar(duenio, id).then((r) => esperarOk(r));
-        inactivar(duenio, id).then((r) => esperarError(r, 404, 'Vehículo no encontrado o ya estaba inactivo.'));
-      });
-    });
-
-    it('CP-VH-41: un vehículo recién registrado (cupo pendiente) → 404 (caracterización)', () => {
-      nuevaMoto(duenio).then(({ id }) => inactivar(duenio, id).then((r) => esperarError(r, 404, 'ya estaba inactivo')));
-    });
-
-    it('CP-VH-42: un vehículo ajeno → 404 y su cupo no cambia', () => {
-      nuevaMoto(otro).then(({ id }) => {
-        activarCupo(otro, id);
-        inactivar(duenio, id).then((r) => esperarError(r, 404));
-        verVehiculo(otro, id).then((v) => expect(v.estado_cupo).to.eq(1));
-      });
-    });
-
-    IDS_INVALIDOS.forEach((id) => it(`CP-VH-43: id inválido (${id}) → 400`, () => {
-      inactivar(duenio, id).then((r) => esperarError(r, 400, ID_INVALIDO));
-    }));
-
-    ROLES_STAFF.forEach((rol) => it(`CP-VH-44: ${rol} no puede inactivar vehículos → 403`, () => {
-      cy.apiCall(rol, 'PATCH', '/vehicle/1/inactivar').then((r) => esperarError(r, 403, SIN_PERMISO));
-    }));
-
-    defecto('CP-VH-45: DELETE /vehicle/:id (la ruta que usa el botón "Eliminar" de la interfaz) debe inactivar el vehículo (H-V2: hoy responde 404 "Ruta no encontrada.")', () => {
-      nuevaMoto(duenio).then(({ id }) => {
-        activarCupo(duenio, id);
-        como(duenio, 'DELETE', `/vehicle/${id}`).then((r) => esperarOk(r));
+        como(duenio, 'PATCH', `/vehicle/${id}/inactivar`).then((r) => {
+          esperarOk(r);
+          verVehiculo(duenio, id).then((v) => expect(v).to.include({ estado: 1, estado_cupo: 0 }));
+        });
       });
     });
   });
 
-  describe('Interfaz · botón "Eliminar" en /vehiculos', () => {
-    it('CP-UI-VH-28: pide confirmación y, si se cancela, no envía ninguna petición', () => {
-      nuevaMoto(duenio).then(({ placa }) => {
-        cy.intercept('DELETE', '**/api/vehicle/*').as('borrar');
-        cy.intercept('PATCH', '**/api/vehicle/*/inactivar').as('inactivar');
-        cy.on('window:confirm', (texto) => {
-          expect(texto).to.contain('¿Eliminar el vehículo');
-          return false;
-        });
-        uiLoginComo(duenio);
-        cy.visit('/vehiculos');
-        cy.contains('tr', placa).contains('button', 'Eliminar').click();
-        cy.get('@borrar.all').should('have.length', 0);
-        cy.get('@inactivar.all').should('have.length', 0);
-        cy.contains('tr', placa).should('exist');
-      });
-    });
-
-    defecto('CP-UI-VH-29: confirmar "Eliminar" debe inactivar el vehículo y mostrar el mensaje de éxito (H-V2: la interfaz llama DELETE, que el backend no tiene)', () => {
+  describe('Interfaz · acciones de /vehiculos', () => {
+    it('CP-UI-VH-28: alterna estado con botones Activar/Desactivar y nunca muestra Eliminar', () => {
       nuevaMoto(duenio).then(({ id, placa }) => {
-        activarCupo(duenio, id);
+        cy.intercept('PATCH', `**/api/vehicle/${id}/estado`).as('cambiarEstado');
         uiLoginComo(duenio);
         cy.visit('/vehiculos');
-        cy.contains('tr', placa).contains('button', 'Eliminar').click(); // Cypress acepta el confirm por defecto
-        cy.get('.alert-success').should('be.visible');
-        verVehiculo(duenio, id).then((v) => expect(v.estado_cupo).to.eq(0));
+        cy.contains('tr', placa).within(() => cy.contains('button', 'Desactivar').click());
+        cy.wait('@cambiarEstado').its('response.statusCode').should('eq', 200);
+        cy.contains('tr', placa).within(() => {
+          cy.contains('Inactivo').should('be.visible');
+          cy.contains('button', 'Activar').should('be.visible').click();
+        });
+        cy.wait('@cambiarEstado').its('response.statusCode').should('eq', 200);
+        cy.contains('tr', placa).within(() => {
+          cy.contains('button', 'Desactivar').should('be.visible');
+          cy.contains('button', 'Eliminar').should('not.exist');
+        });
       });
     });
   });

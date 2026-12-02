@@ -2,7 +2,10 @@ package com.example.secss.data.remote
 
 import android.content.Context
 import android.net.Uri
+<<<<<<< HEAD
 import android.os.Build
+=======
+>>>>>>> ad1521a5686839b1b313650d4ffd2fda4c649992
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
@@ -36,7 +39,11 @@ class SecssApiService(context: Context) {
         io.execute {
             var connection: HttpURLConnection? = null
             try {
+<<<<<<< HEAD
                 connection = URL(apiBase() + path).openConnection() as HttpURLConnection
+=======
+                connection = URL(BackendAddress.apiBase() + path).openConnection() as HttpURLConnection
+>>>>>>> ad1521a5686839b1b313650d4ffd2fda4c649992
                 connection.requestMethod = method
                 connection.connectTimeout = 10_000
                 connection.readTimeout = 15_000
@@ -97,8 +104,13 @@ class SecssApiService(context: Context) {
             } catch (exception: Exception) {
                 mainHandler.post {
                     callback.onFailure(
+<<<<<<< HEAD
                         "No se pudo conectar con SECSS en el puerto 4001. " +
                             "Comprueba que el backend esté activo."
+=======
+                        "No se pudo conectar con SECSS. Comprueba que el backend esté activo " +
+                            "y que el dispositivo pueda alcanzarlo."
+>>>>>>> ad1521a5686839b1b313650d4ffd2fda4c649992
                     )
                 }
             } finally {
@@ -161,10 +173,13 @@ class SecssApiService(context: Context) {
         write(value.toByteArray(StandardCharsets.UTF_8))
     }
 
+<<<<<<< HEAD
     private fun apiBase(): String {
         val emulator = Build.FINGERPRINT.startsWith("generic") ||
             Build.MODEL.contains("Emulator") ||
             Build.HARDWARE.contains("ranchu")
         return if (emulator) "http://10.0.2.2:4001/api" else "http://127.0.0.1:4001/api"
     }
+=======
+>>>>>>> ad1521a5686839b1b313650d4ffd2fda4c649992
 }

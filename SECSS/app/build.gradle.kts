@@ -30,4 +30,8 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.7")
+<<<<<<< HEAD
+=======
+    testImplementation("junit:junit:4.13.2")
+>>>>>>> ad1521a5686839b1b313650d4ffd2fda4c649992
 }

@@ -4,10 +4,13 @@ import { useAuth } from '@/modules/auth/context/AuthContext';
 import { DataTable } from '@/components/ui/DataTable';
 import {
   ETIQUETA_TIPO,
-  eliminarVehiculo,
+  actualizarEstadoVehiculo,
   identificadorVehiculo,
   listarMisVehiculos
 } from '@/modules/vehicle/services/vehicleService';
+
+const estaActivo = (estado) => Number(estado) === 1 || estado === true;
+const cupoActivo = (estado) => estado === 1 || estado === true || String(estado).toLowerCase() === 'activo';
 
 /**
  * Listado "Mis vehículos": punto de entrada del módulo.
@@ -31,13 +34,12 @@ export const VehiclePage = () => {
 
   useEffect(() => { cargar(); }, [cargar]);
 
-  const borrar = async (vehiculo) => {
-    const rotulo = `${ETIQUETA_TIPO[vehiculo.tipo_vehiculo]} ${identificadorVehiculo(vehiculo)}`;
-    if (!window.confirm(`¿Eliminar el vehículo ${rotulo}? Esta acción no se puede deshacer.`)) return;
+  const cambiarEstado = async (vehiculo) => {
+    const estado = estaActivo(vehiculo.estado) ? 0 : 1;
     try {
-      const respuesta = await eliminarVehiculo(vehiculo.id);
-      setMensaje({ tipo: 'success', texto: respuesta?.mensaje || 'Vehículo eliminado correctamente.' });
-      await cargar();
+      const respuesta = await actualizarEstadoVehiculo(vehiculo.id, estado);
+      setVehiculos((actuales) => actuales.map((item) => item.id === vehiculo.id ? { ...item, estado } : item));
+      setMensaje({ tipo: 'success', texto: respuesta?.mensaje || (estado ? 'Vehículo activado.' : 'Vehículo desactivado.') });
     } catch (error) {
       setMensaje({ tipo: 'danger', texto: error.message });
     }
@@ -65,11 +67,29 @@ export const VehiclePage = () => {
         : fila.detalles.clase_bicicleta || '—'
     },
     {
+      key: 'estado',
+      label: 'Vehículo',
+      render: (fila) => (
+        <span className={`badge ${estaActivo(fila.estado) ? 'text-bg-success' : 'text-bg-secondary'}`}>
+          {estaActivo(fila.estado) ? 'Activo' : 'Inactivo'}
+        </span>
+      )
+    },
+    {
+      key: 'presencia',
+      label: 'Ubicación',
+      render: (fila) => (
+        <span className={`badge ${fila.esta_adentro ? 'text-bg-warning' : 'text-bg-light border'}`}>
+          {fila.esta_adentro ? 'Dentro del establecimiento' : 'Fuera del establecimiento'}
+        </span>
+      )
+    },
+    {
       key: 'estado_cupo',
       label: 'Cupo',
       render: (fila) => (
-        <span className={`badge ${String(fila.estado_cupo).toLowerCase() === 'activo' ? 'text-bg-success' : 'text-bg-secondary'}`}>
-          {fila.estado_cupo || 'Sin asignar'}
+        <span className={`badge ${cupoActivo(fila.estado_cupo) ? 'text-bg-success' : 'text-bg-secondary'}`}>
+          {cupoActivo(fila.estado_cupo) ? 'Activo' : (fila.estado_cupo || 'Sin asignar')}
         </span>
       )
     },
@@ -83,11 +103,13 @@ export const VehiclePage = () => {
           </Link>
           {puedeGestionar && (
             <>
-              <Link className="btn btn-sm btn-outline-primary" to={`/vehiculos/${fila.id}/editar`}>
-                <i className="bi bi-pencil me-1"></i>Editar
-              </Link>
-              <button className="btn btn-sm btn-outline-danger" type="button" onClick={() => borrar(fila)}>
-                <i className="bi bi-trash me-1"></i>Eliminar
+              {fila.esta_adentro
+                ? <span className="badge text-bg-warning align-self-center">Edición bloqueada mientras esté dentro</span>
+                : <Link className="btn btn-sm btn-outline-primary" to={`/vehiculos/${fila.id}/editar`}>
+                  <i className="bi bi-pencil me-1"></i>Editar
+                </Link>}
+              <button className={`btn btn-sm ${estaActivo(fila.estado) ? 'btn-outline-danger' : 'btn-outline-success'}`} type="button" onClick={() => cambiarEstado(fila)}>
+                <i className={`bi ${estaActivo(fila.estado) ? 'bi-pause-circle' : 'bi-play-circle'} me-1`}></i>{estaActivo(fila.estado) ? 'Desactivar' : 'Activar'}
               </button>
             </>
           )}
@@ -111,7 +133,7 @@ export const VehiclePage = () => {
       <DataTable
         title="Mis vehículos"
         columns={columnas}
-        rows={vehiculos}
+        rows={vehiculos.map((vehiculo) => ({ ...vehiculo, identificador: identificadorVehiculo(vehiculo) }))}
         loading={cargando}
         actions={acciones}
         empty="Aún no tiene vehículos matriculados. Use «Registrar vehículo» para crear el primero."

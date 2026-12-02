@@ -11,6 +11,7 @@ import {
   indexVehicle,
   showVehicle,
   storeVehicle,
+  updateVehicleState,
   updateVehicle
 } from '../controller/vehicle.controller.js';
 import { allowRoles } from '../middleware/auth.js';
@@ -19,12 +20,12 @@ import { uploadVehicleEvidence } from '../middleware/upload.js';
 
 const router = Router();
 
-// Owners can view their vehicles, submit a new one, update it, or inactivate it.
+// Guests can view vehicles; only apprentices can edit or change vehicle state.
 router.get('/me', allowRoles(ROLES.APRENDIZ, ROLES.INVITADO), indexVehicle);
 router.get('/:id', allowRoles(ROLES.APRENDIZ, ROLES.INVITADO), showVehicle);
 router.post('/', allowRoles(ROLES.APRENDIZ), uploadVehicleEvidence, storeVehicle);
-router.patch('/:id', allowRoles(ROLES.APRENDIZ, ROLES.INVITADO), uploadVehicleEvidence, updateVehicle);
-router.patch('/:id/inactivar', allowRoles(ROLES.APRENDIZ, ROLES.INVITADO), destroyVehicle);
+router.patch('/:id/estado', allowRoles(ROLES.APRENDIZ), updateVehicleState);
+router.patch('/:id', allowRoles(ROLES.APRENDIZ), uploadVehicleEvidence, updateVehicle);
+router.patch('/:id/inactivar', allowRoles(ROLES.APRENDIZ), destroyVehicle);
 
 export default router;
-

@@ -83,6 +83,19 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
         })
     }
 
+    fun updateVehicleState(id: Int, estado: Int) {
+        mutableOperationState.value = VehicleOperationState.Loading
+        repository.updateVehicleState(id, estado, activeToken, object : RepositoryCallback<String> {
+            override fun onSuccess(value: String) {
+                mutableOperationState.postValue(VehicleOperationState.Success(value))
+            }
+
+            override fun onError(message: String) {
+                mutableOperationState.postValue(VehicleOperationState.Error(message))
+            }
+        })
+    }
+
     fun resetOperationState() {
         mutableOperationState.value = VehicleOperationState.Idle
     }

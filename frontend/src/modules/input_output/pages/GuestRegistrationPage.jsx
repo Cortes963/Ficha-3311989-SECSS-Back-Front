@@ -44,10 +44,13 @@ export const GuestRegistrationPage = () => {
             <FormField
               label={name.replaceAll('_', ' ')}
               name={name}
-              type={name === 'correo' ? 'email' : 'text'}
+              type="text"
+              inputMode={name === 'correo' ? 'email' : undefined}
               value={data[name]}
               onChange={change}
               required={!optionalFields.includes(name)}
+              pattern={name === 'correo' ? '[^\\s@]+@[^\\s@]+\\.[^\\s@]+' : undefined}
+              title={name === 'correo' ? 'Ingrese un correo con texto antes y después de @ y un punto en el dominio.' : undefined}
             />
           </div>
         ))}
@@ -68,6 +71,9 @@ export const GuestRegistrationPage = () => {
               required
               min={name === 'cilindraje' ? 50 : name === 'modelo' ? 1970 : undefined}
               max={name === 'cilindraje' ? 2000 : name === 'modelo' ? new Date().getFullYear() + 1 : undefined}
+              step={name === 'cilindraje' || name === 'modelo' ? 1 : undefined}
+              maxLength={name === 'placa' ? 6 : undefined}
+              pattern={name === 'placa' ? '[A-Za-z]{3}[0-9]{2}[A-Za-z0-9]' : undefined}
               maxLength={name === 'placa' ? 6 : undefined}
               pattern={name === 'placa' ? '[A-Za-z]{3}[0-9]{2}[A-Za-z0-9]' : undefined}
             />
@@ -75,7 +81,7 @@ export const GuestRegistrationPage = () => {
         )) : (
           <>
             <div className="col-md-4">
-              <FormField label="Número de marco" name="numero_marco" value={data.numero_marco} onChange={change} required minLength={5} />
+              <FormField label="Número de marco" name="numero_marco" value={data.numero_marco} onChange={change} required minLength={5} pattern={'\\s*\\S[\\s\\S]{3,}\\S\\s*'} title="Ingrese al menos 5 caracteres, sin contar espacios al inicio o al final." />
             </div>
             <div className="col-md-4">
               <label className="form-label" htmlFor="clase_bicicleta">Clase de bicicleta</label>
@@ -86,7 +92,15 @@ export const GuestRegistrationPage = () => {
             </div>
           </>
         )}
-        <p className="col-12 text-muted mb-0">La cuenta del invitado vence automáticamente a los seis meses.</p>
+        <div className="col-12">
+          <div className="alert alert-info d-flex align-items-start gap-2 mb-0" role="note">
+            <i className="bi bi-info-circle-fill mt-1" aria-hidden="true"></i>
+            <div>
+              <strong>Solo se registran invitados nuevos.</strong> Si el documento o correo ya pertenece a una cuenta,
+              el alta como invitado será rechazada. La cuenta creada vence automáticamente a los seis meses.
+            </div>
+          </div>
+        </div>
       </div>
       <button className="btn btn-primary mt-3">Registrar invitado e ingreso</button>
       {message && <div className="alert alert-info mt-3">{message}</div>}

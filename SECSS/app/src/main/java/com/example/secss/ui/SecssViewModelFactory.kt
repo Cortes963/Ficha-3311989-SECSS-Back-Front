@@ -5,7 +5,13 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.secss.AppContainer
 import com.example.secss.ui.auth.AuthViewModel
 import com.example.secss.ui.inputoutput.InputOutputViewModel
+<<<<<<< HEAD
 import com.example.secss.ui.quota.QuotaViewModel
+=======
+import com.example.secss.ui.pqrs.PqrsViewModel
+import com.example.secss.ui.quota.QuotaViewModel
+import com.example.secss.ui.report.ReportViewModel
+>>>>>>> ad1521a5686839b1b313650d4ffd2fda4c649992
 import com.example.secss.ui.vehicle.VehicleViewModel
 
 class SecssViewModelFactory(
@@ -21,6 +27,13 @@ class SecssViewModelFactory(
             InputOutputViewModel(container.inputOutputRepository) as T
         modelClass.isAssignableFrom(QuotaViewModel::class.java) ->
             QuotaViewModel(container.quotaRepository) as T
+<<<<<<< HEAD
+=======
+        modelClass.isAssignableFrom(PqrsViewModel::class.java) ->
+            PqrsViewModel(container.pqrsRepository) as T
+        modelClass.isAssignableFrom(ReportViewModel::class.java) ->
+            ReportViewModel(container.reportRepository) as T
+>>>>>>> ad1521a5686839b1b313650d4ffd2fda4c649992
         else -> throw IllegalArgumentException("ViewModel no reconocido: ${modelClass.name}")
     }
 }

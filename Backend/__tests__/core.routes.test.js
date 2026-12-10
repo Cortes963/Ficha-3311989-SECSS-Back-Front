@@ -87,8 +87,8 @@ describe('Rutas protegidas /centros (solo ADMINISTRADOR)', () => {
       db.query.mockResolvedValueOnce([{ insertId: 4 }]);
       const res = await post({ nombre_centro: '  Centro Nuevo  ' });
       expect(res.status).toBe(201);
-      expect(res.body.datos).toEqual({ id: 4, nombre_centro: 'Centro Nuevo' });
-      expect(db.query.mock.calls[2][1]).toEqual(['Centro Nuevo']);
+      expect(res.body.datos).toEqual({ id: 4, nombre_centro: 'CENTRO NUEVO' });
+      expect(db.query.mock.calls[2][1]).toEqual(['CENTRO NUEVO']);
     });
     test('falla la BD → 500', async () => {
       authenticate('ADMINISTRADOR');
@@ -120,8 +120,8 @@ describe('Rutas protegidas /centros (solo ADMINISTRADOR)', () => {
       authenticate('ADMINISTRADOR');
       db.query.mockResolvedValueOnce([{ affectedRows: 1 }]);
       const res = await patch(3, { nombre_centro: ' Nuevo ' });
-      expect(res.body.datos).toEqual({ id: 3, nombre_centro: 'Nuevo' });
-      expect(db.query.mock.calls[2][1]).toEqual(['Nuevo', 3]);
+      expect(res.body.datos).toEqual({ id: 3, nombre_centro: 'NUEVO' });
+      expect(db.query.mock.calls[2][1]).toEqual(['NUEVO', 3]);
     });
     test('falla la BD → 500', async () => {
       authenticate('ADMINISTRADOR');

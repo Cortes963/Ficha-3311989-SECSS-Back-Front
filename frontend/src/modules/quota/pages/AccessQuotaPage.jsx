@@ -40,9 +40,9 @@ export const AccessQuotaPage = () => {
       { key: 'tipo_vehiculo', label: 'Tipo de vehículo' },
       { key: 'marca', label: 'Marca' },
       { key: 'identificador_vehiculo', label: 'Placa / marco' },
-      { key: 'estado', label: 'Estado', render: (row) => row.estado_autorizacion || status(row.estado ?? row.estado_cupo) },
+      { key: 'estado', label: 'Estado', filterValue: (row) => status(row.estado ?? row.estado_cupo), filterOptions: ['ACTIVO', 'INACTIVO'], sortValue: (row) => Number(row.estado ?? row.estado_cupo), render: (row) => row.estado_autorizacion || status(row.estado ?? row.estado_cupo) },
       { key: 'administrador_auditor', label: 'Administrador auditor', render: (row) => row.administrador_auditor || '—' },
-      { key: 'actions', label: 'Acciones', render: (row) => {
+      { key: 'actions', label: 'Acciones', filterable: false, sortable: false, render: (row) => {
   return <div className="d-flex gap-2">
     {row.id_usuario && row.id_vehiculo
       ? <Link className="btn btn-sm btn-outline-primary" to={`/cupos/${row.id_usuario}/${row.id_vehiculo}`}>Consultar más a detalle</Link>

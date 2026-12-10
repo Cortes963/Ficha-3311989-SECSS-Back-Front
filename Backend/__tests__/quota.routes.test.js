@@ -34,6 +34,8 @@ describe('GET /quota (lista)', () => {
     const res = await api(ADMIN).get('/api/quota?pagina=2&limite=5');
     expect(res.status).toBe(200);
     expect(db.query.mock.calls[1][1]).toEqual([5, 5]);
+    expect(sqlsOf(db.query)[0]).toContain('v.estado=1');
+    expect(sqlsOf(db.query)[1]).toContain('WHERE v.estado=1');
     expect(res.body.total).toBe(3);
     expect(res.body.datos.map((d) => d.estado_autorizacion)).toEqual(['INACTIVO', 'ACTIVO', 9]);
     expect(res.body.datos[2]).toMatchObject({ vehiculo: 'MOTO', identificador: 'X' });
@@ -114,7 +116,7 @@ describe('PATCH /quota/:idUsuario/:idVehiculo (solo ADMIN)', () => {
     const res = await patch(1);
     expect(res.body.mensaje).toBe('Cupo habilitado.');
     expect(db.query).toHaveBeenCalledTimes(2);
-    expect(db.query.mock.calls[0][1]).toEqual([1, 7, 7, 2]);      // estado, admin(token), usuario, vehículo
+    expect(db.query.mock.calls[0][1]).toEqual([1, 7, 7, 2, 1]);   // estado, admin(token), usuario, vehículo, solo si vehículo seleccionado
     expect(sqlsOf(db.query)[1]).toContain('id_vehiculo<>?');
     expect(db.query.mock.calls[1][1]).toEqual([7, 2]);            // usuario, vehículo que se conserva
   });
@@ -130,30 +132,41 @@ describe('PATCH /quota/:idUsuario/:idVehiculo (solo ADMIN)', () => {
   });
   test('cupo inexistente → 404', async () => {
     mockSql(db.query, [
-      [/^UPDATE auth_vehiculo SET estado=/, [{ affectedRows: 0 }]],
-      [/^SELECT 1 FROM auth_vehiculo/, [[]]],
+      [/^UPDATE auth_vehiculo av JOIN vehiculo/, [{ affectedRows: 0 }]],
+      [/^SELECT v\.estado FROM auth_vehiculo av JOIN vehiculo/, [[]]],
     ]);
     expect((await patch(0)).status).toBe(404);
   });
   test('cupo existente sin cambios → sigue siendo éxito y conserva la auditoría', async () => {
     mockSql(db.query, [
-      [/^UPDATE auth_vehiculo SET estado=/, [{ affectedRows: 0 }]],
-      [/^SELECT 1 FROM auth_vehiculo/, [[{ 1: 1 }]]],
+      [/^UPDATE auth_vehiculo av JOIN vehiculo/, [{ affectedRows: 0 }]],
+      [/^SELECT v\.estado FROM auth_vehiculo av JOIN vehiculo/, [[{ estado: 0 }]]],
     ]);
     const res = await patch(0);
     expect(res.status).toBe(200);
     expect(res.body.mensaje).toBe('Cupo deshabilitado.');
-    expect(db.query.mock.calls[0][1]).toEqual([0, 7, 7, 2]);
-    expect(db.query.mock.calls[1][1]).toEqual([7, 2]);
+    expect(db.query.mock.calls[0][1]).toEqual([0, 7, 7, 2, 0]);
+    expect(db.query).toHaveBeenCalledTimes(2);
   });
   test('cupo inexistente con estado=1 → 404 y NO desactiva los otros cupos del usuario (defecto corregido)', async () => {
     mockSql(db.query, [
-      [/^UPDATE auth_vehiculo SET estado=/, [{ affectedRows: 0 }]],
-      [/^SELECT 1 FROM auth_vehiculo/, [[]]],
+      [/^UPDATE auth_vehiculo av JOIN vehiculo/, [{ affectedRows: 0 }]],
+      [/^SELECT v\.estado FROM auth_vehiculo av JOIN vehiculo/, [[]]],
     ]);
     expect((await patch(1)).status).toBe(404);
     expect(db.query).toHaveBeenCalledTimes(2);
     expect(sqlsOf(db.query).some((sql) => sql.startsWith('UPDATE auth_vehiculo SET estado=0'))).toBe(false);
+  });
+
+  test('no permite aprobar un cupo si el dueño no seleccionó el vehículo (estado=0) → 409', async () => {
+    mockSql(db.query, [
+      [/^UPDATE auth_vehiculo av JOIN vehiculo/, [{ affectedRows: 0 }]],
+      [/^SELECT v\.estado FROM auth_vehiculo av JOIN vehiculo/, [[{ estado: 0 }]]],
+    ]);
+    const res = await patch(1);
+    expect(res.status).toBe(409);
+    expect(res.body.mensaje).toMatch(/propietario debe activar este vehículo/);
+    expect(db.query).toHaveBeenCalledTimes(2);
   });
   
   test('falla la BD al actualizar → 500', async () => {

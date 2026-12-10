@@ -1,5 +1,6 @@
 import {
   ROLES, PQRS, integer, page, required, error, actorId, assertEditableWithinWindow, EDIT_WINDOW_MINUTES,
+  normalizeTextFields, validateBicycleClass,
 } from '../lib.js';
 import { mockRes } from './helpers/http.js';
 
@@ -89,6 +90,31 @@ describe('lib.actorId', () => {
   });
   test('token con id inválido → 400', () => {
     expect(() => actorId({ user: { id: 'x' } })).toThrow('usuario del token');
+  });
+});
+
+describe('normalización de textos breves', () => {
+  test('convierte nombres, marca, color y clase a mayúsculas y compacta espacios', () => {
+    expect(normalizeTextFields({
+      primer_nombre: '  ana   María ', primer_apellido: 'paz', marca: ' Honda ',
+      color: 'rojo oscuro', clase_bicicleta: 'Montaña', asunto: 'problema acceso', correo: '  ANA@EXAMPLE.CO  ',
+    })).toEqual({
+      primer_nombre: 'ANA MARÍA', primer_apellido: 'PAZ', marca: 'HONDA',
+      color: 'ROJO OSCURO', clase_bicicleta: 'MONTAÑA', asunto: 'PROBLEMA ACCESO', correo: 'ana@example.co',
+    });
+  });
+  test('preserva contraseña y texto largo de reportes/PQRS', () => {
+    const body = { password: 'ClaveAa1!', cuerpo: 'Texto libre con Mayúsculas', observacion: 'Nota libre' };
+    expect(normalizeTextFields(body)).toEqual({ ...body, observacion: 'NOTA LIBRE' });
+  });
+});
+
+describe('lib.validateBicycleClass', () => {
+  test.each([['Montaña', 'MONTAÑA'], ['montaña', 'MONTAÑA'], [' ruta ', 'RUTA'], ['Electrica', 'ELECTRICA']])(
+    'acepta %p y normaliza a %p', (value, expected) => expect(validateBicycleClass(value)).toBe(expected)
+  );
+  test.each(['MTB', '', 3, null])('rechaza clase %p', (value) => {
+    expect(() => validateBicycleClass(value)).toThrow('clase_bicicleta');
   });
 });
 

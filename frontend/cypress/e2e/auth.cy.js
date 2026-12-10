@@ -1,12 +1,11 @@
 // Pruebas de caja negra del módulo auth: login, registro público de aprendices y recuperación de contraseña.
 // API (CP-AU) e interfaz (CP-UI-AU). Los usuarios desechables se crean por la API para no tocar los reales.
 import {
-  INEXISTENTE, esperarError, esperarOk, defecto, crearAprendiz, datosAprendiz, idCentro, imagenesAprendiz,
+  INEXISTENTE, esperarError, esperarOk, crearAprendiz, datosAprendiz, idCentro, imagenesAprendiz,
   IMAGENES_APRENDIZ, imagenGrande, archivoPdf, imagen, imagenMimeFalso, unico,
 } from '../support/helpers';
 import { leerConfig, credenciales } from '../support/usuarios';
 
-const SIN_PERMISO = 'No tiene permisos para esta operación.';
 const login = (documento, password) => cy.apiCall(null, 'POST', '/auth/storeAuthLogin', { body: { numero_documento: documento, password } });
 const decodificar = (token) => JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
 const registrar = (campos, archivos = imagenesAprendiz()) => cy.apiMultipart(null, '/auth/storeAuthRegister', campos, archivos);

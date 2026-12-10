@@ -11,6 +11,7 @@ import quotas from './routes/quota.routes.js';
 import users from './routes/user.routes.js';
 import vehicles from './routes/vehicle.routes.js';
 import { requireAuth } from './middleware/auth.js';
+import { normalizeTextFields } from './lib.js';
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   throw new Error('JWT_SECRET debe configurarse y tener al menos 32 caracteres.');
@@ -25,6 +26,10 @@ const backendDirectory = path.dirname(fileURLToPath(import.meta.url));
 
 app.use(cors({ origin: origins.length ? origins : false }));
 app.use(express.json({ limit: '1mb' }));
+app.use((req, _res, next) => {
+  req.body = normalizeTextFields(req.body);
+  next();
+});
 app.use('/storage', express.static(path.resolve(process.env.LOCAL_STORAGE_PATH || path.join(backendDirectory, 'storage'))));
 
 const mountApi = (prefix) => {

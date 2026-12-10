@@ -1,7 +1,7 @@
 ﻿import bcrypt from 'bcryptjs';
 import fs from 'node:fs/promises';
 import db from '../db.js';
-import { actorId, error, integer, page, required, ROLES, validatePassword } from '../lib.js';
+import { actorId, error, integer, normalizeTextFields, page, required, ROLES, validatePassword } from '../lib.js';
 import { assignRole, createUserWithAccount } from '../services/user.service.js';
 import { removeUploadedFile, saveUploadedFile } from '../services/fileStorage.service.js';
 
@@ -22,7 +22,7 @@ function normalizeAcademicPayload(req) {
     payload.detalle_aprendiz = parseJsonValue(payload.detalle_aprendiz);
   }
   const detail = payload.detalle_aprendiz && typeof payload.detalle_aprendiz === 'object' ? payload.detalle_aprendiz : {};
-  return { ...payload, ...detail };
+  return normalizeTextFields({ ...payload, ...detail });
 }
 
 async function persistUploadedAcademicImages(connection, req, userId, payload, uploaded) {
@@ -52,7 +52,9 @@ export async function indexUser(req, res) {
     const { pagina, limite, offset } = page(req.query);
     const params = [];
     let where = 'WHERE 1=1';
-    if (req.query.rol) { where += ' AND EXISTS (SELECT 1 FROM usuario_rol ur JOIN rol r ON r.id=ur.id_rol WHERE ur.id_usuario=u.id AND ur.estado=1 AND r.nombre_rol=?)'; params.push(req.query.rol); }
+    // Incluye asignaciones activas e inactivas para que los usuarios deshabilitados
+    // permanezcan en el directorio de su rol y puedan reactivarse desde su detalle.
+    if (req.query.rol) { where += ' AND EXISTS (SELECT 1 FROM usuario_rol ur JOIN rol r ON r.id=ur.id_rol WHERE ur.id_usuario=u.id AND r.nombre_rol=?)'; params.push(req.query.rol); }
     if (req.query.q) {
       where += ` AND (u.numero_documento LIKE ? OR CONCAT_WS(' ',NULLIF(u.primer_nombre,''),NULLIF(u.segundo_nombre,''),NULLIF(u.primer_apellido,''),NULLIF(u.segundo_apellido,'')) LIKE ?)`;
       params.push(`%${req.query.q}%`, `%${req.query.q}%`);
@@ -62,6 +64,8 @@ export async function indexUser(req, res) {
       da.ficha,da.fecha_vinculacion,da.fecha_terminacion,
       c.nombre_centro,
       GROUP_CONCAT(DISTINCT r.nombre_rol ORDER BY r.nombre_rol SEPARATOR ',') AS roles_activos
+      ,(SELECT GROUP_CONCAT(DISTINCT ra.nombre_rol ORDER BY ra.nombre_rol SEPARATOR ',')
+        FROM usuario_rol ura JOIN rol ra ON ra.id=ura.id_rol WHERE ura.id_usuario=u.id) AS roles_asignados
       FROM usuario u LEFT JOIN detalle_aprendiz da ON da.id_usuario=u.id
       LEFT JOIN centro c ON c.id=da.id_centro
       LEFT JOIN usuario_rol ur ON ur.id_usuario=u.id AND ur.estado=1
@@ -71,6 +75,7 @@ export async function indexUser(req, res) {
       ...row,
       nombre: [row.primer_nombre, row.segundo_nombre, row.primer_apellido, row.segundo_apellido].filter(Boolean).join(' ')
       ,roles: row.roles_activos ? row.roles_activos.split(',') : []
+      ,roles_asignados: row.roles_asignados ? row.roles_asignados.split(',') : []
     }));
     return res.json({ ok: true, pagina, limite, total: count.total, datos: normalized });
   } catch (err) { return error(res, err); }
@@ -116,9 +121,14 @@ export async function showUserId(req, res) {
     }
     const [rows] = await db.query('SELECT u.*,c.correo,c.ultimo_login,c.created_at AS cuenta_created_at,c.estado AS cuenta_estado FROM usuario u JOIN cuenta c ON c.id_usuario=u.id WHERE u.id=?', [id]);
     if (!rows.length) return res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado.' });
-    const [roles] = await db.query('SELECT r.nombre_rol FROM usuario_rol ur JOIN rol r ON r.id=ur.id_rol WHERE ur.id_usuario=? AND ur.estado=1', [id]);
+    const [roles] = await db.query('SELECT r.nombre_rol, ur.estado FROM usuario_rol ur JOIN rol r ON r.id=ur.id_rol WHERE ur.id_usuario=?', [id]);
     const [aprendiz] = await db.query('SELECT da.*,c.nombre_centro FROM detalle_aprendiz da LEFT JOIN centro c ON c.id=da.id_centro WHERE da.id_usuario=?', [id]);
-    return res.json({ ok: true, datos: { ...rows[0], roles: roles.map((item) => item.nombre_rol), detalle_aprendiz: aprendiz[0] || null } });
+    return res.json({ ok: true, datos: {
+      ...rows[0],
+      roles: roles.filter((item) => item.estado === undefined || Number(item.estado) === 1).map((item) => item.nombre_rol),
+      roles_asignados: roles.map((item) => item.nombre_rol),
+      detalle_aprendiz: aprendiz[0] || null
+    } });
   } catch (err) { return error(res, err); }
 }
 
@@ -182,7 +192,7 @@ export async function updateUser(req, res) {
   let connection;
   let transactionStarted = false;
   try {
-    const body = req.body ?? {};
+    const body = normalizeTextFields(req.body ?? {});
     if (req.user.roles.includes(ROLES.INVITADO)) {
       return res.status(403).json({ ok: false, mensaje: 'Los invitados no pueden editar su perfil.' });
     }

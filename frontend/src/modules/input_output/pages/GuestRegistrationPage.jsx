@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '@/services/apiClient';
 import { FormField } from '@/components/ui/FormField';
+import { MOTORCYCLE_PLATE_FORMAT_MESSAGE, MOTORCYCLE_PLATE_HTML_PATTERN } from '@/utils/motorcyclePlate';
 
 export const GuestRegistrationPage = () => {
   const navigate = useNavigate();
@@ -73,9 +74,8 @@ export const GuestRegistrationPage = () => {
               max={name === 'cilindraje' ? 2000 : name === 'modelo' ? new Date().getFullYear() + 1 : undefined}
               step={name === 'cilindraje' || name === 'modelo' ? 1 : undefined}
               maxLength={name === 'placa' ? 6 : undefined}
-              pattern={name === 'placa' ? '[A-Za-z]{3}[0-9]{2}[A-Za-z0-9]' : undefined}
-              maxLength={name === 'placa' ? 6 : undefined}
-              pattern={name === 'placa' ? '[A-Za-z]{3}[0-9]{2}[A-Za-z0-9]' : undefined}
+              pattern={name === 'placa' ? MOTORCYCLE_PLATE_HTML_PATTERN : undefined}
+              title={name === 'placa' ? MOTORCYCLE_PLATE_FORMAT_MESSAGE : undefined}
             />
           </div>
         )) : (

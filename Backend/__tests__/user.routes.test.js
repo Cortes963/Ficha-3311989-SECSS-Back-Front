@@ -297,10 +297,10 @@ describe('PATCH /users/me', () => {
     expect(db.query).not.toHaveBeenCalled();
   });
   test('solo campos de usuario: UPDATE usuario + invalida el cupo activo', async () => {
-    const res = await patch({ primer_nombre: 'Ana', n_celular: '300' });
+    const res = await patch({ primer_nombre: ' ana  María ', n_celular: '300' });
     const sqls = sqlsOf(conn.query);
     expect(sqls[0]).toBe('UPDATE usuario SET primer_nombre=?,n_celular=? WHERE id=?');
-    expect(conn.query.mock.calls[0][1]).toEqual(['Ana', '300', 7]);
+    expect(conn.query.mock.calls[0][1]).toEqual(['ANA MARÍA', '300', 7]);
     expect(sqls[1]).toBe('UPDATE auth_vehiculo SET estado=0 WHERE id_usuario=? AND estado=1');
     expect(conn.commit).toHaveBeenCalled();
     expect(res.body).toEqual({ ok: true, mensaje: 'Perfil actualizado.' });

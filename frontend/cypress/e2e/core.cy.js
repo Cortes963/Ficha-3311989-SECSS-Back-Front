@@ -1,5 +1,4 @@
 // Pruebas de caja negra del módulo core: salud del servicio y gestión de centros.
-/* global describe, it, beforeEach, afterEach, cy, expect, Cypress */
 import { esperarError, esperarOk, unico } from '../support/helpers';
 
 const SIN_PERMISO = 'No tiene permisos para esta operación.';
@@ -70,20 +69,20 @@ describe('core · API', () => {
       cy.apiCall('admin', 'POST', '/core/centros', { body: { nombre_centro: `  ${nombre}  ` } }).then((creacion) => {
         esperarOk(creacion, 201);
         expect(creacion.body.mensaje).to.eq('Centro registrado.');
-        expect(creacion.body.datos.nombre_centro).to.eq(nombre);
+        expect(creacion.body.datos.nombre_centro).to.eq(nombre.toUpperCase());
         idCentro = creacion.body.datos.id;
         centroCreadoId = idCentro;
 
         return cy.apiCall('admin', 'GET', '/core/centros').then((lista) => {
           esperarOk(lista);
           const centro = lista.body.datos.find((item) => item.id === idCentro);
-          expect(centro).to.include({ nombre_centro: nombre, estado: 1 });
+          expect(centro).to.include({ nombre_centro: nombre.toUpperCase(), estado: 1 });
         });
       }).then(() => cy.apiCall('admin', 'PATCH', `/core/centros/${idCentro}`, { body: { nombre_centro: nombreEditado } }))
         .then((edicion) => {
           esperarOk(edicion);
           expect(edicion.body.mensaje).to.eq('Centro actualizado.');
-          expect(edicion.body.datos).to.include({ id: idCentro, nombre_centro: nombreEditado });
+          expect(edicion.body.datos).to.include({ id: idCentro, nombre_centro: nombreEditado.toUpperCase() });
         })
         .then(() => cy.apiCall('admin', 'PATCH', `/core/centros/${idCentro}/estado`, { body: { estado: 0 } }))
         .then((desactivacion) => {

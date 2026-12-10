@@ -31,13 +31,17 @@ const irADetalle = (rol, rolCupo = 'aprendiz1', query = '') =>
 
 /** Línea base compartida por las dos historias de usuario. */
 const prepararBase = () => {
-  fijarCupo('aprendiz1', 1);
+  seleccionarVehiculo('aprendiz1', 1);
   fijarCupo('invitado1', 1);
-  fijarCupo('aprendiz2', 0);
+  seleccionarVehiculo('aprendiz2', 0);
   asegurarFuera('aprendiz1');
   asegurarFuera('invitado1');
 };
-const restablecerCupos = () => { fijarCupo('aprendiz1', 1); fijarCupo('aprendiz2', 0); };
+const seleccionarVehiculo = (rol, estadoCupo) => cy.sesionApi(rol).then(() => vehiculoDe(rol).then((vehiculo) =>
+  cy.apiCall(rol, 'PATCH', `/vehicle/${vehiculo}/estado`, { body: { estado: 1 } })
+    .then((r) => esperarOk(r))
+    .then(() => fijarCupo(rol, estadoCupo))));
+const restablecerCupos = () => { seleccionarVehiculo('aprendiz1', 1); seleccionarVehiculo('aprendiz2', 0); };
 const APRENDIZ_SIN_VEHICULO = 'quotaAprendizSinVehiculo';
 
 // Las cuentas sembradas tienen vehículo; esta cuenta desechable garantiza el escenario vacío.
@@ -68,18 +72,29 @@ describe('HU-QT-01 · Cambiar estado de autorización de vehículo', () => {
         });
       }));
     });
-    it('CP-QT-27: habilitar cupo inactivo → 200', () => {
+    it('CP-QT-27: el propietario debe seleccionar el vehículo antes de aprobar el cupo', () => {
       cy.sesionApi('aprendiz2').then(({ id }) => vehiculoDe('aprendiz2').then((v) => {
+        cy.apiCall('aprendiz2', 'PATCH', `/vehicle/${v}/estado`, { body: { estado: 0 } }).then((r) => esperarOk(r));
+        patch('admin', id, v, { estado: 1 }).then((r) => esperarError(r, 409, 'El propietario debe activar este vehículo antes de aprobar el cupo.'));
+        cy.apiCall('aprendiz2', 'PATCH', `/vehicle/${v}/estado`, { body: { estado: 1 } }).then((r) => esperarOk(r));
         patch('admin', id, v, { estado: 1 }).then((r) => { esperarOk(r); expect(r.body.mensaje).to.eq('Cupo habilitado.'); });
         cy.apiCall('admin', 'GET', `/quota/detalle/${id}/${v}`).then((d) => expect(d.body.datos.estado).to.eq(1));
       }));
     });
-    (hayA4 ? it : it.skip)('CP-QT-28: activar un cupo desactiva los demás del usuario (requiere seed.aprendiz4)', () => {
+    (hayA4 ? it : it.skip)('CP-QT-28: solo el vehículo seleccionado por su dueño puede aprobarse (requiere seed.aprendiz4)', () => {
       cy.sesionApi('aprendiz4').then(({ id }) => {
+        cy.apiCall('aprendiz4', 'PATCH', `/vehicle/${a4.vehiculoA}/estado`, { body: { estado: 1 } }).then((r) => esperarOk(r));
         patch('admin', id, a4.vehiculoA, { estado: 1 }).then((r) => esperarOk(r));
+        cy.apiCall('aprendiz4', 'PATCH', `/vehicle/${a4.vehiculoB}/estado`, { body: { estado: 1 } }).then((r) => esperarOk(r));
         patch('admin', id, a4.vehiculoB, { estado: 1 }).then((r) => esperarOk(r));
         cy.apiCall('admin', 'GET', `/quota/detalle/${id}/${a4.vehiculoA}`).then((d) => expect(d.body.datos.estado).to.eq(0));
         cy.apiCall('admin', 'GET', `/quota/detalle/${id}/${a4.vehiculoB}`).then((d) => expect(d.body.datos.estado).to.eq(1));
+        cy.apiCall('aprendiz4', 'GET', '/vehicle/me').then((r) => {
+          expect(r.body.datos.filter((item) => Number(item.estado) === 1).map((item) => item.id)).to.deep.equal([a4.vehiculoB]);
+        });
+        cy.apiCall('admin', 'GET', '/quota', { qs: { limite: 100 } }).then((r) => {
+          expect(r.body.datos.some((item) => item.id_usuario === id && item.id_vehiculo === a4.vehiculoA), 'el vehículo no seleccionado no llega a pendientes de aprobación').to.eq(false);
+        });
       });
     });
     it('CP-QT-29: habilitar un cupo ya activo es idempotente', () => {
@@ -142,6 +157,7 @@ describe('HU-QT-01 · Cambiar estado de autorización de vehículo', () => {
     }));
     (hayA4 ? it : it.skip)('CP-QT-39: dos activaciones simultáneas dejan como máximo un cupo activo (requiere seed.aprendiz4)', () => {
       cy.sesionApi('aprendiz4').then(({ id }) => {
+        cy.apiCall('aprendiz4', 'PATCH', `/vehicle/${a4.vehiculoA}/estado`, { body: { estado: 1 } }).then((r) => esperarOk(r));
         cy.apiParalelo('admin', [
           { method: 'PATCH', path: `/quota/${id}/${a4.vehiculoA}`, body: { estado: 1 } },
           { method: 'PATCH', path: `/quota/${id}/${a4.vehiculoB}`, body: { estado: 1 } },

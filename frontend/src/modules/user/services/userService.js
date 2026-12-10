@@ -3,7 +3,9 @@ import { apiClient } from '@/services/apiClient';
 import { appendFiles } from '@/utils/media';
 
 export const getUsuarios = async (rol) => {
-  const { datos } = await apiClient.get(rol ? `/users?rol=${rol}` : '/users');
+  const params = new URLSearchParams({ limite: '100' });
+  if (rol) params.set('rol', rol);
+  const { datos } = await apiClient.get(`/users?${params}`);
   return datos;
 };
 export const buscarUsuariosElegibles = async (query, rol) => {

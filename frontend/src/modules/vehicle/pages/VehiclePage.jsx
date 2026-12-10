@@ -4,10 +4,14 @@ import { useAuth } from '@/modules/auth/context/AuthContext';
 import { DataTable } from '@/components/ui/DataTable';
 import {
   ETIQUETA_TIPO,
-  eliminarVehiculo,
+  actualizarEstadoVehiculo,
   identificadorVehiculo,
   listarMisVehiculos
 } from '@/modules/vehicle/services/vehicleService';
+
+const estaActivo = (estado) => Number(estado) === 1 || estado === true;
+const cupoActivo = (estado) => estado === 1 || estado === true || String(estado).toLowerCase() === 'activo';
+const filaPresente = (row) => Boolean(row.esta_adentro);
 
 /**
  * Listado "Mis vehículos": punto de entrada del módulo.
@@ -31,13 +35,15 @@ export const VehiclePage = () => {
 
   useEffect(() => { cargar(); }, [cargar]);
 
-  const borrar = async (vehiculo) => {
-    const rotulo = `${ETIQUETA_TIPO[vehiculo.tipo_vehiculo]} ${identificadorVehiculo(vehiculo)}`;
-    if (!window.confirm(`¿Eliminar el vehículo ${rotulo}? Esta acción no se puede deshacer.`)) return;
+  const cambiarEstado = async (vehiculo) => {
+    const estado = estaActivo(vehiculo.estado) ? 0 : 1;
+    if (estado === 1 && !window.confirm('Al seleccionar este vehículo, los demás quedarán inactivos y el cupo volverá a requerir aprobación del administrador. ¿Continuar?')) return;
     try {
-      const respuesta = await eliminarVehiculo(vehiculo.id);
-      setMensaje({ tipo: 'success', texto: respuesta?.mensaje || 'Vehículo eliminado correctamente.' });
-      await cargar();
+      const respuesta = await actualizarEstadoVehiculo(vehiculo.id, estado);
+      setVehiculos((actuales) => actuales.map((item) => estado === 1
+        ? { ...item, estado: item.id === vehiculo.id ? 1 : 0, estado_cupo: 0 }
+        : item.id === vehiculo.id ? { ...item, estado: 0, estado_cupo: 0 } : item));
+      setMensaje({ tipo: 'success', texto: respuesta?.mensaje || (estado ? 'Vehículo activado.' : 'Vehículo desactivado.') });
     } catch (error) {
       setMensaje({ tipo: 'danger', texto: error.message });
     }
@@ -47,6 +53,8 @@ export const VehiclePage = () => {
     {
       key: 'tipo_vehiculo',
       label: 'Tipo',
+      filterOptions: [{ value: 'MOTO', label: 'Motocicleta' }, { value: 'BICICLETA', label: 'Bicicleta' }],
+      sortValue: (row) => row.tipo_vehiculo,
       render: (fila) => (
         <span className="badge text-bg-light border">
           <i className={`bi ${fila.tipo_vehiculo === 'MOTO' ? 'bi-scooter' : 'bi-bicycle'} me-1`}></i>
@@ -65,17 +73,44 @@ export const VehiclePage = () => {
         : fila.detalles.clase_bicicleta || '—'
     },
     {
+      key: 'estado',
+      label: 'Vehículo',
+      filterValue: (row) => estaActivo(row.estado) ? 'Activo' : 'Inactivo',
+      filterOptions: ['Activo', 'Inactivo'],
+      sortValue: (row) => Number(estaActivo(row.estado)),
+      render: (fila) => (
+        <span className={`badge ${estaActivo(fila.estado) ? 'text-bg-success' : 'text-bg-secondary'}`}>
+          {estaActivo(fila.estado) ? 'Activo' : 'Inactivo'}
+        </span>
+      )
+    },
+    {
+      key: 'presencia',
+      label: 'Ubicación',
+      filterValue: (row) => filaPresente(row) ? 'Dentro' : 'Fuera',
+      filterOptions: ['Dentro', 'Fuera'],
+      render: (fila) => (
+        <span className={`badge ${fila.esta_adentro ? 'text-bg-warning' : 'text-bg-light border'}`}>
+          {fila.esta_adentro ? 'Dentro del establecimiento' : 'Fuera del establecimiento'}
+        </span>
+      )
+    },
+    {
       key: 'estado_cupo',
       label: 'Cupo',
+      filterValue: (row) => cupoActivo(row.estado_cupo) ? 'Activo' : 'Inactivo',
+      filterOptions: ['Activo', 'Inactivo'],
       render: (fila) => (
-        <span className={`badge ${String(fila.estado_cupo).toLowerCase() === 'activo' ? 'text-bg-success' : 'text-bg-secondary'}`}>
-          {fila.estado_cupo || 'Sin asignar'}
+        <span className={`badge ${cupoActivo(fila.estado_cupo) ? 'text-bg-success' : 'text-bg-secondary'}`}>
+          {cupoActivo(fila.estado_cupo) ? 'Activo' : (fila.estado_cupo || 'Sin asignar')}
         </span>
       )
     },
     {
       key: 'acciones',
       label: 'Acciones',
+      filterable: false,
+      sortable: false,
       render: (fila) => (
         <div className="d-flex gap-2">
           <Link className="btn btn-sm btn-outline-secondary" to={`/vehiculos/${fila.id}`}>
@@ -83,11 +118,13 @@ export const VehiclePage = () => {
           </Link>
           {puedeGestionar && (
             <>
-              <Link className="btn btn-sm btn-outline-primary" to={`/vehiculos/${fila.id}/editar`}>
-                <i className="bi bi-pencil me-1"></i>Editar
-              </Link>
-              <button className="btn btn-sm btn-outline-danger" type="button" onClick={() => borrar(fila)}>
-                <i className="bi bi-trash me-1"></i>Eliminar
+              {fila.esta_adentro
+                ? <span className="badge text-bg-warning align-self-center">Edición bloqueada mientras esté dentro</span>
+                : <Link className="btn btn-sm btn-outline-primary" to={`/vehiculos/${fila.id}/editar`}>
+                  <i className="bi bi-pencil me-1"></i>Editar
+                </Link>}
+              <button className={`btn btn-sm ${estaActivo(fila.estado) ? 'btn-outline-danger' : 'btn-outline-success'}`} type="button" onClick={() => cambiarEstado(fila)}>
+                <i className={`bi ${estaActivo(fila.estado) ? 'bi-pause-circle' : 'bi-play-circle'} me-1`}></i>{estaActivo(fila.estado) ? 'Desactivar' : 'Activar'}
               </button>
             </>
           )}
@@ -111,11 +148,12 @@ export const VehiclePage = () => {
       <DataTable
         title="Mis vehículos"
         columns={columnas}
-        rows={vehiculos}
+        rows={vehiculos.map((vehiculo) => ({ ...vehiculo, identificador: identificadorVehiculo(vehiculo) }))}
         loading={cargando}
         actions={acciones}
         empty="Aún no tiene vehículos matriculados. Use «Registrar vehículo» para crear el primero."
       />
+      {puedeGestionar && <p className="small text-muted mt-2 mb-0">Selecciona un solo vehículo activo para solicitar o conservar un cupo; al cambiar la selección, el administrador deberá aprobar nuevamente el cupo.</p>}
     </section>
   );
 };

@@ -20,6 +20,9 @@ export const PqrsAdminList = () => {
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState(null);
   const [ahora, setAhora] = useState(() => Date.now());
+  const [busqueda, setBusqueda] = useState('');
+  const [estadoFiltro, setEstadoFiltro] = useState('');
+  const [ordenAsc, setOrdenAsc] = useState(true);
 
   const cargar = async () => {
     setCargando(true);
@@ -62,6 +65,14 @@ export const PqrsAdminList = () => {
   const puedeEditarRespuesta = (pqrs) =>
     Boolean(pqrs.respuesta) && ahora - new Date(pqrs.respuesta.fechaHora).getTime() <= CINCO_MINUTOS_MS;
 
+  const filasVisibles = [...pqrsPage.content]
+    .filter((pqrs) => {
+      const texto = `${pqrs.id} ${nombreSolicitante(pqrs)} ${pqrs.asunto} ${pqrs.cuerpo}`.toLocaleLowerCase();
+      return texto.includes(busqueda.trim().toLocaleLowerCase()) &&
+        (!estadoFiltro || String(pqrs.estado) === estadoFiltro);
+    })
+    .sort((a, b) => (ordenAsc ? 1 : -1) * (new Date(a.fechaHora) - new Date(b.fechaHora)));
+
   return (
     <div className="card shadow-sm border-0 rounded-3 overflow-hidden border-top border-3 border-success">
       <div className="card-body p-0">
@@ -80,7 +91,20 @@ export const PqrsAdminList = () => {
               type="text"
               className="form-control bg-light border-0 py-2 text-secondary"
               placeholder="Buscar..."
+              value={busqueda}
+              onChange={(event) => setBusqueda(event.target.value)}
             />
+          </div>
+          <div className="d-flex flex-wrap gap-2 mt-2">
+            <select className="form-select form-select-sm w-auto" aria-label="Filtrar por estado" value={estadoFiltro} onChange={(event) => setEstadoFiltro(event.target.value)}>
+              <option value="">Todos los estados</option>
+              <option value="1">Radicada</option><option value="2">En trámite</option>
+              <option value="3">Resuelta</option><option value="4">Cerrada</option>
+            </select>
+            <button className="btn btn-sm btn-outline-secondary" onClick={() => setOrdenAsc((actual) => !actual)}>
+              Fecha {ordenAsc ? 'más antigua primero' : 'más reciente primero'}
+            </button>
+            <span className="small text-muted align-self-center">{filasVisibles.length} de {pqrsPage.content.length} en esta página</span>
           </div>
         </div>
 
@@ -103,12 +127,12 @@ export const PqrsAdminList = () => {
                 </tr>
               </thead>
               <tbody>
-                {pqrsPage.content.length === 0 && (
+                {filasVisibles.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="text-center py-5 text-muted">No hay PQRS registradas.</td>
+                    <td colSpan={7} className="text-center py-5 text-muted">No hay PQRS que coincidan con los filtros de esta página.</td>
                   </tr>
                 )}
-                {pqrsPage.content.map((pqrs) => {
+                {filasVisibles.map((pqrs) => {
                   const estadoInfo = estadoPqrsInfo(pqrs.estado);
                   const sinRespuesta = !pqrs.respuesta;
                   const editable = puedeEditarRespuesta(pqrs);

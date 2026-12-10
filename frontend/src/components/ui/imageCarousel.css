@@ -1,0 +1,36 @@
+.image-carousel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1090;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 78%);
+}
+.image-carousel-dialog {
+  width: min(100%, 1100px);
+  max-height: 95vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  color: #fff;
+  background: #15191d;
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 35%);
+}
+.image-carousel-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1rem; }
+.image-carousel-header div { display: flex; flex-direction: column; }
+.image-carousel-header small { color: #b8c0c7; }
+.image-carousel-close, .image-carousel-arrow { border: 0; color: white; background: rgb(0 0 0 / 58%); cursor: pointer; }
+.image-carousel-close { width: 2.5rem; height: 2.5rem; border-radius: 50%; font-size: 1.8rem; line-height: 1; }
+.image-carousel-stage { position: relative; min-height: 200px; flex: 1; display: grid; place-items: center; padding: 0 4rem; overflow: hidden; }
+.image-carousel-stage > img { display: block; max-width: 100%; max-height: calc(95vh - 150px); object-fit: contain; }
+.image-carousel-arrow { position: absolute; top: 50%; z-index: 1; width: 3rem; height: 3rem; border-radius: 50%; transform: translateY(-50%); font-size: 2rem; }
+.image-carousel-arrow.previous { left: 0.75rem; }
+.image-carousel-arrow.next { right: 0.75rem; }
+.image-carousel-thumbnails { display: flex; justify-content: center; gap: 0.5rem; padding: 0.75rem; overflow-x: auto; }
+.image-carousel-thumbnails button { flex: 0 0 auto; width: 4.5rem; height: 3.25rem; padding: 2px; border: 2px solid transparent; border-radius: 0.35rem; background: #333; cursor: pointer; }
+.image-carousel-thumbnails button.selected { border-color: #39a900; }
+.image-carousel-thumbnails img { width: 100%; height: 100%; object-fit: cover; }
+.image-carousel-trigger { padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.image-carousel-trigger:focus-visible { outline: 3px solid #39a900; outline-offset: 2px; }

@@ -2,8 +2,10 @@
 import { useState, useEffect } from 'react';
 import { listarCentrosPublicos } from '@/modules/core/services/centerService';
 import { storageUrl } from '@/utils/media';
+import { ImageCarousel } from '@/components/ui/ImageCarousel';
 
 export const ApprenForm = ({ initialData = null, readOnly = false, onSubmit = null }) => {
+  const [imagenActiva, setImagenActiva] = useState(null);
   const [aprendizData, setAprendizData] = useState({
     numeroFicha: '',
     direccion: '',
@@ -62,6 +64,13 @@ export const ApprenForm = ({ initialData = null, readOnly = false, onSubmit = nu
       onSubmit(dataParaServidor);
     }
   };
+
+  const galeriaAprendiz = [
+    ['imagen_url_carnet_sena', 'Foto del Carné'],
+    ['imagen_url_identificacion', 'Documento Digital'],
+    ['imagen_url_aprendiz', 'Foto Perfil']
+  ].filter(([field]) => storageUrl(initialData?.[field]))
+    .map(([field, label]) => ({ src: initialData[field], label }));
 
   return (
     <div className="card shadow-sm border-0 border-start border-success border-3 mb-4 animate__animated animate__fadeIn">
@@ -147,15 +156,15 @@ export const ApprenForm = ({ initialData = null, readOnly = false, onSubmit = nu
                 </p>
                 <div className="row g-3">
                   <div className="col-md-4">
-                    <label className="form-label small text-muted">Foto del Carné</label>{storageUrl(initialData?.imagen_url_carnet_sena) ? <img className="img-thumbnail d-block mb-1" style={{ maxHeight: 80 }} src={storageUrl(initialData.imagen_url_carnet_sena)} alt="Carné SENA" /> : <span className="d-block small text-muted mb-1">Sin imagen cargada</span>}
+                    <label className="form-label small text-muted">Foto del Carné</label>{storageUrl(initialData?.imagen_url_carnet_sena) ? <button type="button" className="image-carousel-trigger d-block mb-1" aria-label="Ampliar foto del carné" onClick={() => setImagenActiva(galeriaAprendiz.findIndex((image) => image.src === initialData.imagen_url_carnet_sena))}><img className="img-thumbnail d-block" style={{ maxHeight: 80 }} src={storageUrl(initialData.imagen_url_carnet_sena)} alt="Carné SENA" /></button> : <span className="d-block small text-muted mb-1">Sin imagen cargada</span>}
                     {!readOnly && <input type="file" required={!readOnly} className="form-control form-control-sm" accept="image/jpeg,image/png,image/webp" onChange={(event) => setAprendizData((current) => ({ ...current, imagenes: { ...current.imagenes, imagen_url_carnet_sena: event.target.files?.[0] } }))} />}
                   </div>
                   <div className="col-md-4">
-                    <label className="form-label small text-muted">Documento Digital</label>{storageUrl(initialData?.imagen_url_identificacion) ? <img className="img-thumbnail d-block mb-1" style={{ maxHeight: 80 }} src={storageUrl(initialData.imagen_url_identificacion)} alt="Identificación" /> : <span className="d-block small text-muted mb-1">Sin imagen cargada</span>}
+                    <label className="form-label small text-muted">Documento Digital</label>{storageUrl(initialData?.imagen_url_identificacion) ? <button type="button" className="image-carousel-trigger d-block mb-1" aria-label="Ampliar documento digital" onClick={() => setImagenActiva(galeriaAprendiz.findIndex((image) => image.src === initialData.imagen_url_identificacion))}><img className="img-thumbnail d-block" style={{ maxHeight: 80 }} src={storageUrl(initialData.imagen_url_identificacion)} alt="Identificación" /></button> : <span className="d-block small text-muted mb-1">Sin imagen cargada</span>}
                     {!readOnly && <input type="file" required={!readOnly} className="form-control form-control-sm" accept="image/jpeg,image/png,image/webp" onChange={(event) => setAprendizData((current) => ({ ...current, imagenes: { ...current.imagenes, imagen_url_identificacion: event.target.files?.[0] } }))} />}
                   </div>
                   <div className="col-md-4">
-                    <label className="form-label small text-muted">Foto Perfil</label>{storageUrl(initialData?.imagen_url_aprendiz) ? <img className="img-thumbnail d-block mb-1" style={{ maxHeight: 80 }} src={storageUrl(initialData.imagen_url_aprendiz)} alt="Aprendiz" /> : <span className="d-block small text-muted mb-1">Sin imagen cargada</span>}
+                    <label className="form-label small text-muted">Foto Perfil</label>{storageUrl(initialData?.imagen_url_aprendiz) ? <button type="button" className="image-carousel-trigger d-block mb-1" aria-label="Ampliar foto de perfil" onClick={() => setImagenActiva(galeriaAprendiz.findIndex((image) => image.src === initialData.imagen_url_aprendiz))}><img className="img-thumbnail d-block" style={{ maxHeight: 80 }} src={storageUrl(initialData.imagen_url_aprendiz)} alt="Aprendiz" /></button> : <span className="d-block small text-muted mb-1">Sin imagen cargada</span>}
                     {!readOnly && <input type="file" required={!readOnly} className="form-control form-control-sm" accept="image/jpeg,image/png,image/webp" onChange={(event) => setAprendizData((current) => ({ ...current, imagenes: { ...current.imagenes, imagen_url_aprendiz: event.target.files?.[0] } }))} />}
                   </div>
                 </div>
@@ -171,6 +180,7 @@ export const ApprenForm = ({ initialData = null, readOnly = false, onSubmit = nu
           )}
         </form>
       </div>
+      {imagenActiva !== null && <ImageCarousel images={galeriaAprendiz} initialIndex={imagenActiva} onClose={() => setImagenActiva(null)} />}
     </div>
   );
 };

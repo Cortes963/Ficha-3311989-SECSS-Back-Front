@@ -35,15 +35,30 @@ export const UserDetailPage = () => {
 
   if (loading) return <div className="container mt-5 text-center">Consultando expedientes...</div>;
   if (!datos) return <div className="container mt-5">Registro no encontrado.</div>;
-  const canChangeState = hasRole(['ADMINISTRADOR', 'JEFE_SEGURIDAD']);
   const section = backPath.split('/')[1];
-  const canChangeTargetState = canChangeState && (
-    section === 'usuarios' ? false :
-    section === 'jefes-seguridad' ? hasRole(['ADMINISTRADOR']) :
-      section === 'celadores' ? hasRole(['JEFE_SEGURIDAD']) :
-        ['aprendices', 'invitados'].includes(section) ? hasRole(['ADMINISTRADOR']) :
-          hasRole(['ADMINISTRADOR', 'JEFE_SEGURIDAD'])
-  );
+  // `roles` contiene roles activos; `roles_asignados` también conserva los inactivos
+  // para decidir si una cuenta deshabilitada puede volver a su directorio.
+  const targetRoles = datos.usuario.roles_asignados || datos.usuario.roles || [];
+  const nextState = datos.usuario.estado ? 0 : 1;
+  const targetIs = (role) => targetRoles.includes(role);
+  const canChangeTargetState = (() => {
+    if (section === 'aprendices') return hasRole(['ADMINISTRADOR']) && targetIs('APRENDIZ');
+    if (section === 'jefes-seguridad') return hasRole(['ADMINISTRADOR']) && targetIs('JEFE_SEGURIDAD');
+    if (section === 'celadores') return hasRole(['JEFE_SEGURIDAD']) && targetIs('CELADOR');
+    if (section === 'invitados') {
+      return targetIs('INVITADO') && (
+        hasRole(['ADMINISTRADOR']) || (hasRole(['CELADOR']) && nextState === 1)
+      );
+    }
+    if (section === 'usuarios') {
+      return (
+        (hasRole(['ADMINISTRADOR']) && ['JEFE_SEGURIDAD', 'APRENDIZ', 'INVITADO'].some(targetIs)) ||
+        (hasRole(['JEFE_SEGURIDAD']) && targetIs('CELADOR')) ||
+        (hasRole(['CELADOR']) && targetIs('INVITADO') && nextState === 1)
+      );
+    }
+    return false;
+  })();
   const changeState = async () => {
     try {
       const estado = datos.usuario.estado ? 0 : 1;

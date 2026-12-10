@@ -1,0 +1,40 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:name=".SecssApplication"
+        android:allowBackup="false"
+        android:label="SECSS"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".ui.UserActivity" android:exported="false" />
+        <activity android:name=".ui.EntriesActivity" android:exported="false" />
+        <activity android:name=".ui.QuotaActivity" android:exported="false" />
+        <activity android:name=".ui.pqrs.PqrsListActivity" android:exported="false" />
+        <activity android:name=".ui.pqrs.PqrsDetailActivity" android:exported="false" />
+        <activity
+            android:name=".ui.pqrs.PqrsFormActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false" />
+        <activity android:name=".ui.report.ReportListActivity" android:exported="false" />
+        <activity android:name=".ui.report.ReportDetailActivity" android:exported="false" />
+        <activity
+            android:name=".ui.report.ReportFormActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false" />
+        <activity
+            android:name=".ui.VehicleActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.HomeActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.LoginActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

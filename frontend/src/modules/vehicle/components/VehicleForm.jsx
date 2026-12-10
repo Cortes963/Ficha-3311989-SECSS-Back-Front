@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { storageUrl } from '@/utils/media';
+import { ImageCarousel } from '@/components/ui/ImageCarousel';
+import { isValidMotorcyclePlate, MOTORCYCLE_PLATE_FORMAT_MESSAGE, normalizeMotorcyclePlate } from '@/utils/motorcyclePlate';
 import {
   CAMPOS_IMAGEN,
   CLASES_BICICLETA,
@@ -63,10 +65,14 @@ export const VehicleForm = ({
   const [campos, setCampos] = useState(() => aEstadoDelFormulario(initialData));
   const [archivos, setArchivos] = useState({});
   const [errores, setErrores] = useState({});
+  const [imagenActiva, setImagenActiva] = useState(null);
 
   const tipo = campos.tipo_vehiculo;
   const esMoto = tipo === 'MOTO';
   const imagenesPrevias = useMemo(() => initialData?.imagenes || {}, [initialData]);
+  const galeria = CAMPOS_IMAGEN[tipo]
+    .filter((campo) => imagenesPrevias[campo])
+    .map((campo) => ({ src: imagenesPrevias[campo], label: ETIQUETA_IMAGEN[campo] }));
 
   const cambiar = (event) => {
     const { name, value } = event.target;
@@ -101,15 +107,15 @@ export const VehicleForm = ({
     if (!campos.color.trim()) nuevos.color = 'El color es obligatorio.';
 
     if (esMoto) {
-      if (!/^[A-Z]{3}\d{2}[A-Z0-9]$/.test(campos.placa.trim().toUpperCase())) {
-        nuevos.placa = 'Formato de placa inválido (ejemplo: ABC12G).';
+      if (!isValidMotorcyclePlate(campos.placa)) {
+        nuevos.placa = MOTORCYCLE_PLATE_FORMAT_MESSAGE;
       }
       const cilindraje = Number(campos.cilindraje);
-      if (!cilindraje || cilindraje < 50 || cilindraje > 2000) {
+      if (!Number.isInteger(cilindraje) || cilindraje < 50 || cilindraje > 2000) {
         nuevos.cilindraje = 'El cilindraje debe estar entre 50 y 2000 c.c.';
       }
       const modelo = Number(campos.modelo);
-      if (!modelo || modelo < 1970 || modelo > anioActual + 1) {
+      if (!Number.isInteger(modelo) || modelo < 1970 || modelo > anioActual + 1) {
         nuevos.modelo = `El modelo debe estar entre 1970 y ${anioActual + 1}.`;
       }
     } else {
@@ -129,7 +135,7 @@ export const VehicleForm = ({
 
     const detalles = esMoto
       ? {
-          placa: campos.placa.trim().toUpperCase(),
+          placa: normalizeMotorcyclePlate(campos.placa),
           cilindraje: Number(campos.cilindraje),
           modelo: Number(campos.modelo)
         }
@@ -201,7 +207,7 @@ export const VehicleForm = ({
           <div className="row g-3">
             <div className="col-md-4">
               <label className="form-label small fw-bold" htmlFor="placa">Placa</label>
-              <input id="placa" name="placa" className={`${claseInput('placa')} text-uppercase`} value={campos.placa} onChange={cambiar} disabled={readOnly} maxLength={6} placeholder="ABC12G" />
+              <input id="placa" name="placa" className={`${claseInput('placa')} text-uppercase`} value={campos.placa} onChange={cambiar} disabled={readOnly} maxLength={6} placeholder="ABC12 o ABC12D" />
               <div className="invalid-feedback">{errores.placa}</div>
             </div>
             <div className="col-md-4">
@@ -243,7 +249,9 @@ export const VehicleForm = ({
               <div className="col-md-4" key={campo}>
                 <label className="form-label small fw-bold" htmlFor={campo}>{ETIQUETA_IMAGEN[campo]}</label>
                 {previa
-                  ? <img className="img-thumbnail d-block mb-2" style={{ maxHeight: 110 }} src={storageUrl(previa)} alt={ETIQUETA_IMAGEN[campo]} />
+                  ? <button type="button" className="image-carousel-trigger d-block mb-2" aria-label={`Ampliar ${ETIQUETA_IMAGEN[campo]}`} onClick={() => setImagenActiva(galeria.findIndex((image) => image.src === previa))}>
+                    <img className="img-thumbnail d-block" style={{ maxHeight: 110 }} src={storageUrl(previa)} alt={ETIQUETA_IMAGEN[campo]} />
+                  </button>
                   : <p className="text-muted small mb-2">Sin soporte cargado.</p>}
                 {!readOnly && (
                   <>
@@ -258,6 +266,8 @@ export const VehicleForm = ({
           })}
         </div>
       </div>
+
+      {imagenActiva !== null && <ImageCarousel images={galeria} initialIndex={imagenActiva} onClose={() => setImagenActiva(null)} />}
 
       {/* ---------- Botonera ---------- */}
       {!readOnly && (

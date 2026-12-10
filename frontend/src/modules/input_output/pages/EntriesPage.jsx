@@ -12,7 +12,7 @@ export const EntriesPage = () => {
   const [error, setError] = useState('');
   useEffect(() => {
     const privateView = user?.roles?.some((role) => ['APRENDIZ', 'INVITADO'].includes(role));
-    apiClient.get(privateView ? '/input_output/me' : '/input_output')
+    apiClient.get(privateView ? '/input_output/me?limite=100' : '/input_output?limite=100')
       .then((response) => setRows(response.datos || []))
       .catch((e) => setError(e.message));
   }, [user?.roles]);
@@ -41,9 +41,10 @@ export const EntriesPage = () => {
         { key: 'documento_persona', label: 'Documento' },
         { key: 'fecha_hora_ingreso', label: 'Fecha ingreso', render: (row) => formatDate(row.fecha_hora_ingreso) },
         { key: 'fecha_hora_salida', label: 'Fecha salida', render: (row) => formatDate(row.fecha_hora_salida) },
-        { key: 'celador_ingreso', label: 'Celador de ingreso', render: (row) => formatDate(row.celador_ingreso) || '—' },
-        { key: 'celador_salida', label: 'Celador de salida', render: (row) => formatDate(row.celador_salida) || '—' },
-        { key: 'actions', label: 'Acciones', render: (row) => <Link className="btn btn-sm btn-outline-primary" to={`/entradas-salidas/${row.registro_id || row.id}`}>Consultar</Link> }
+        { key: 'estado_movimiento', label: 'Estado', filterValue: (row) => row.fecha_hora_salida ? 'Fuera' : 'Dentro', filterOptions: ['Dentro', 'Fuera'], render: (row) => row.fecha_hora_salida ? 'Fuera' : 'Dentro' },
+        { key: 'celador_ingreso', label: 'Celador de ingreso' },
+        { key: 'celador_salida', label: 'Celador de salida' },
+        { key: 'actions', label: 'Acciones', filterable: false, sortable: false, render: (row) => <Link className="btn btn-sm btn-outline-primary" to={`/entradas-salidas/${row.registro_id || row.id}`}>Consultar</Link> }
       ]}
       rows={rows}
       actions={user?.roles?.includes('CELADOR') && <div className="d-flex gap-2"><button className="btn btn-primary" onClick={() => navigate('/entradas-salidas/operar')}>Registrar operación</button><button className="btn btn-outline-primary" onClick={() => navigate('/entradas-salidas/invitado/nuevo')}>Registrar invitado</button></div>}
